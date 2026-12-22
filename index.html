@@ -319,7 +319,7 @@
                             <span class="material-symbols-rounded text-[20px]">bolt</span>
                             Zobacz ofertę 5G
                         </a>
-                        <a href="#konfigurator" class="w-full sm:w-auto px-8 py-4 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white/10 hover:border-frost/50 transition-all inline-flex items-center justify-center gap-2">
+                        <a href="https://optivum-dev.github.io/frostmobile/taryfy" class="w-full sm:w-auto px-8 py-4 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white/10 hover:border-frost/50 transition-all inline-flex items-center justify-center gap-2">
                             <span class="material-symbols-rounded text-[20px]">tune</span>
                             Zbuduj własny plan
                         </a>
@@ -587,7 +587,7 @@
                         Abonament
                     </button>
                     <button id="toggle-prepaid" type="button" class="px-6 py-2.5 rounded-full text-sm font-semibold transition-all text-neutral-400 hover:text-white">
-                        Na kartę / Subskrypcja
+                        Na kartę
                     </button>
                 </div>
             </div>
@@ -713,132 +713,14 @@
                     </button>
                 </div>
             </div>
-        </section>
 
-        <!-- SEKCJA KONFIGURATOR WŁASNEJ TARYFY -->
-        <section id="konfigurator" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-            <div class="text-center max-w-2xl mx-auto mb-12">
-                <div class="inline-flex items-center gap-2 text-frost text-xs font-semibold uppercase tracking-wider mb-3">
-                    <span class="material-symbols-rounded text-[18px]">tune</span>
-                    Kalkulator oferty
-                </div>
-                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Zbuduj własną taryfę</h2>
-                <p class="text-neutral-400">Dostosuj ilość internetu, liczbę kart SIM dla rodziny oraz dodatkowe usługi. Cena przelicza się na żywo.</p>
-            </div>
-
-            <div class="frost-card rounded-3xl p-6 sm:p-10">
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-                    <!-- Suwaki i opcje -->
-                    <div class="lg:col-span-7 space-y-8">
-                        <div>
-                            <div class="flex items-center justify-between mb-3">
-                                <label for="cfg-gb" class="font-semibold flex items-center gap-2">
-                                    <span class="material-symbols-rounded text-frost text-[20px]">data_usage</span>
-                                    Pakiet internetu 5G
-                                </label>
-                                <span id="cfg-gb-label" class="text-xl font-bold text-frost">100 GB</span>
-                            </div>
-                            <input type="range" id="cfg-gb" min="20" max="500" step="20" value="100" class="frost-slider">
-                            <div class="flex justify-between text-xs text-neutral-500 mt-2">
-                                <span>20 GB</span>
-                                <span>160 GB</span>
-                                <span>300 GB</span>
-                                <span>500 GB (Bez limitu)</span>
-                            </div>
-                        </div>
-
-                        <div>
-                            <div class="flex items-center justify-between mb-3">
-                                <label for="cfg-sim" class="font-semibold flex items-center gap-2">
-                                    <span class="material-symbols-rounded text-frost text-[20px]">group</span>
-                                    Liczba kart SIM / rodzinnych
-                                </label>
-                                <span id="cfg-sim-label" class="text-xl font-bold text-white">1 karta</span>
-                            </div>
-                            <input type="range" id="cfg-sim" min="1" max="5" step="1" value="1" class="frost-slider">
-                            <div class="flex justify-between text-xs text-neutral-500 mt-2">
-                                <span>1</span><span>2 (-10%)</span><span>3 (-15%)</span><span>4 (-20%)</span><span>5 (-25%)</span>
-                            </div>
-                        </div>
-
-                        <div>
-                            <h4 class="font-semibold text-sm text-neutral-300 mb-3">Usługi dodatkowe</h4>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
-                                    <div class="flex items-center gap-3">
-                                        <span class="material-symbols-rounded text-frost text-[20px]">5g</span>
-                                        <div>
-                                            <div class="text-sm font-medium">5G Ultra</div>
-                                            <div class="text-xs text-neutral-400">Do 1.2 Gb/s</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs text-frost font-medium">+10 zł</span>
-                                        <input type="checkbox" id="opt-5g" checked class="w-4 h-4 accent-white rounded">
-                                    </div>
-                                </label>
-
-                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
-                                    <div class="flex items-center gap-3">
-                                        <span class="material-symbols-rounded text-frost text-[20px]">public</span>
-                                        <div>
-                                            <div class="text-sm font-medium">Roaming UE+</div>
-                                            <div class="text-xs text-neutral-400">30 GB w UE / UK / CH</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs text-frost font-medium">+15 zł</span>
-                                        <input type="checkbox" id="opt-roam" class="w-4 h-4 accent-white rounded">
-                                    </div>
-                                </label>
-
-                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
-                                    <div class="flex items-center gap-3">
-                                        <span class="material-symbols-rounded text-frost text-[20px]">watch</span>
-                                        <div>
-                                            <div class="text-sm font-medium">MultiSIM / eSIM</div>
-                                            <div class="text-xs text-neutral-400">Numer na zegarku</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs text-frost font-medium">+9 zł</span>
-                                        <input type="checkbox" id="opt-esim" class="w-4 h-4 accent-white rounded">
-                                    </div>
-                                </label>
-
-                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
-                                    <div class="flex items-center gap-3">
-                                        <span class="material-symbols-rounded text-frost text-[20px]">shield</span>
-                                        <div>
-                                            <div class="text-sm font-medium">Ochrona ekranu</div>
-                                            <div class="text-xs text-neutral-400">Pakiet Frost Care</div>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs text-frost font-medium">+12 zł</span>
-                                        <input type="checkbox" id="opt-care" class="w-4 h-4 accent-white rounded">
-                                    </div>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Podsumowanie ceny -->
-                    <div class="lg:col-span-5 bg-black/85 border border-white/15 rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
-                        <div>
-                            <div class="text-xs uppercase tracking-wider text-frost font-semibold mb-2">Twoja konfiguracja</div>
-                            <h3 class="text-2xl font-bold mb-6" id="cfg-summary-title">FROST Custom · 100 GB</h3>
-
-                            <ul class="space-y-3 text-sm text-neutral-300 border-b border-white/10 pb-6 mb-6">
-                                <li class="flex justify-between"><span>Internet 5G</span><strong class="text-white" id="cfg-sum-gb">100 GB</strong></li>
-                                <li class="flex justify-between"><span>Karty SIM</span><strong class="text-white" id="cfg-sum-sim">1 szt.</strong></li>
-                                <li class="flex justify-between"><span>Rozmowy / SMS / MMS</span><strong class="text-white">Bez limitu</strong></li>
-                                <li class="flex justify-between"><span>Usługi dodatkowe</span><strong class="text-frost" id="cfg-sum-addons">+10 zł</strong></li>
-                                <li class="flex justify-between"><span>Rabat rodzinny</span><strong class="text-frost" id="cfg-sum-discount">0%</strong></li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
+            <!-- Przycisk pod sekcją z planami -->
+            <div class="mt-10 text-center">
+                <a href="https://optivum-dev.github.io/frostmobile/taryfy"
+                   class="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white/10 hover:border-frost/50 transition-all">
+                    <span>Więcej taryf</span>
+                    <span class="material-symbols-rounded text-[18px]">arrow_forward</span>
+                </a>
             </div>
         </section>
 
@@ -1011,10 +893,9 @@
                 <div>
                     <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Oferta</h4>
                     <ul class="space-y-3 text-sm text-neutral-400">
-                        <li><a href="#oferta" class="hover:text-white transition-colors">Abonament 5G</a></li>
-                        <li><a href="#oferta" class="hover:text-white transition-colors">Na kartę / Subskrypcja</a></li>
-                        <li><a href="#konfigurator" class="hover:text-white transition-colors">Konfigurator własnej taryfy</a></li>
-                        <li><a href="#zasieg" class="hover:text-white transition-colors">Sprawdzacz zasięgu 5G / LTE</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/abonament" class="hover:text-white transition-colors">Abonament 5G</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/na-karte" class="hover:text-white transition-colors">Na kartę</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/taryfy" class="hover:text-white transition-colors">Konfigurator własnej taryfy</a></li>
                     </ul>
                 </div>
 
@@ -1023,10 +904,11 @@
                     <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Pomoc i dokumenty</h4>
                     <ul class="space-y-3 text-sm text-neutral-400">
                         <li><a href="#faq" class="hover:text-white transition-colors">Najczęstsze pytania (FAQ)</a></li>
-                        <li><button type="button" data-open-modal="login-modal" class="hover:text-white transition-colors text-left">Przeniesienie numeru (MNP)</button></li>
-                        <li><a href="#faq" class="hover:text-white transition-colors">Regulamin świadczenia usług</a></li>
-                        <li><a href="#faq" class="hover:text-white transition-colors">Polityka prywatności i RODO</a></li>
-                        <li><a href="#oferta" class="hover:text-white transition-colors">Cennik usług dodatkowych</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/przenies-numer" class="hover:text-white transition-colors">Przeniesienie numeru (MNP)</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/regulamin-swiadczenia-uslug" class="hover:text-white transition-colors">Regulamin świadczenia usług</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/polityka-prywatnosci" class="hover:text-white transition-colors">Polityka prywatności</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/rodo" class="hover:text-white transition-colors">RODO</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/cennik-uslug" class="hover:text-white transition-colors">Cennik usług dodatkowych</a></li>
                     </ul>
                 </div>
 

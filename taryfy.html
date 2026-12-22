@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pl" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Konfigurator taryf — FROST MOBILE</title>
+    <meta name="description" content="Zbuduj własny plan 5G w FROST MOBILE. Kalkulator pakietu danych, kart SIM rodzinnych oraz usług dodatkowych.">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: { void: '#000000', surface: '#0a0a0a', surfaceElevated: '#121212', frost: '#e0f2fe' }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root { color-scheme: dark; }
+        html, body { background-color: #000000; color: #ffffff; overflow-x: hidden; margin: 0; padding: 0; }
+        .material-symbols-rounded { font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24; vertical-align: middle; user-select: none; }
+        .icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .glass-nav { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+        .frost-card { background: rgba(10, 10, 10, 0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.12); }
+
+        input[type="range"].frost-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"].frost-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #e0f2fe;
+            border: 3px solid #000000;
+            box-shadow: 0 0 12px rgba(224, 242, 254, 0.65);
+            cursor: pointer;
+        }
+        input[type="range"].frost-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #e0f2fe;
+            border: 3px solid #000000;
+            box-shadow: 0 0 12px rgba(224, 242, 254, 0.65);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="bg-black text-white font-sans antialiased selection:bg-frost selection:text-black min-h-screen flex flex-col">
+
+    <!-- NAWIGACJA -->
+    <header class="sticky top-0 z-50 glass-nav">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <a href="https://optivum-dev.github.io/frostmobile/" class="flex items-center gap-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-white text-black flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                        <span class="material-symbols-rounded icon-filled text-[22px]">cell_tower</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="font-bold tracking-wider text-lg leading-none">FROST</span>
+                        <span class="text-[10px] tracking-[0.28em] text-frost/80 font-medium mt-0.5">MOBILE</span>
+                    </div>
+                </a>
+                <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-neutral-300">
+                    <a href="https://optivum-dev.github.io/frostmobile/abonament" class="hover:text-white transition-colors">Abonament</a>
+                    <a href="https://optivum-dev.github.io/frostmobile/na-karte" class="hover:text-white transition-colors">Na kartę</a>
+                    <a href="https://optivum-dev.github.io/frostmobile/taryfy" class="text-white transition-colors">Konfigurator</a>
+                    <a href="https://optivum-dev.github.io/frostmobile/cennik-uslug" class="hover:text-white transition-colors">Cennik</a>
+                </nav>
+                <a href="https://optivum-dev.github.io/frostmobile/" class="px-4 py-2 rounded-full border border-white/20 text-xs sm:text-sm font-medium hover:bg-white/10 transition-colors inline-flex items-center gap-2">
+                    <span class="material-symbols-rounded text-[18px]">arrow_back</span>
+                    Strona główna
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- GŁÓWNA ZAWARTOŚĆ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-frost/10 border border-frost/20 text-frost text-xs font-semibold uppercase tracking-wider mb-4">
+                <span class="material-symbols-rounded text-[16px]">tune</span>
+                Kalkulator oferty
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4">Zbuduj własną taryfę</h1>
+            <p class="text-neutral-400 text-sm sm:text-base">Dostosuj ilość internetu, liczbę kart SIM dla rodziny oraz dodatkowe usługi. Cena przelicza się na żywo.</p>
+        </div>
+
+        <div class="frost-card rounded-3xl p-6 sm:p-10">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+                <!-- Suwaki i opcje -->
+                <div class="lg:col-span-7 space-y-8">
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <label for="cfg-gb" class="font-semibold flex items-center gap-2">
+                                <span class="material-symbols-rounded text-frost text-[20px]">data_usage</span>
+                                Pakiet internetu 5G
+                            </label>
+                            <span id="cfg-gb-label" class="text-xl font-bold text-frost">100 GB</span>
+                        </div>
+                        <input type="range" id="cfg-gb" min="20" max="500" step="20" value="100" class="frost-slider">
+                        <div class="flex justify-between text-xs text-neutral-500 mt-2">
+                            <span>20 GB</span>
+                            <span>160 GB</span>
+                            <span>300 GB</span>
+                            <span>500 GB (Bez limitu)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <label for="cfg-sim" class="font-semibold flex items-center gap-2">
+                                <span class="material-symbols-rounded text-frost text-[20px]">group</span>
+                                Liczba kart SIM / rodzinnych
+                            </label>
+                            <span id="cfg-sim-label" class="text-xl font-bold text-white">1 karta</span>
+                        </div>
+                        <input type="range" id="cfg-sim" min="1" max="5" step="1" value="1" class="frost-slider">
+                        <div class="flex justify-between text-xs text-neutral-500 mt-2">
+                            <span>1</span><span>2 (-10%)</span><span>3 (-15%)</span><span>4 (-20%)</span><span>5 (-25%)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h2 class="font-semibold text-sm text-neutral-300 mb-3">Usługi dodatkowe</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">5g</span>
+                                    <div>
+                                        <div class="text-sm font-medium">5G Ultra</div>
+                                        <div class="text-xs text-neutral-400">Do 1.2 Gb/s</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs text-frost font-medium">+10 zł</span>
+                                    <input type="checkbox" id="opt-5g" checked class="w-4 h-4 accent-white rounded">
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">public</span>
+                                    <div>
+                                        <div class="text-sm font-medium">Roaming UE+</div>
+                                        <div class="text-xs text-neutral-400">30 GB w UE / UK / CH</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs text-frost font-medium">+15 zł</span>
+                                    <input type="checkbox" id="opt-roam" class="w-4 h-4 accent-white rounded">
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">watch</span>
+                                    <div>
+                                        <div class="text-sm font-medium">MultiSIM / eSIM</div>
+                                        <div class="text-xs text-neutral-400">Numer na zegarku</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs text-frost font-medium">+9 zł</span>
+                                    <input type="checkbox" id="opt-esim" class="w-4 h-4 accent-white rounded">
+                                </div>
+                            </label>
+
+                            <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">shield</span>
+                                    <div>
+                                        <div class="text-sm font-medium">Ochrona ekranu</div>
+                                        <div class="text-xs text-neutral-400">Pakiet Frost Care</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs text-frost font-medium">+12 zł</span>
+                                    <input type="checkbox" id="opt-care" class="w-4 h-4 accent-white rounded">
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Podsumowanie ceny -->
+                <div class="lg:col-span-5 bg-black/85 border border-white/15 rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs uppercase tracking-wider text-frost font-semibold mb-2">Twoja konfiguracja</div>
+                        <h2 class="text-2xl font-bold mb-6" id="cfg-summary-title">FROST Custom · 100 GB</h2>
+
+                        <ul class="space-y-3 text-sm text-neutral-300 border-b border-white/10 pb-6 mb-6">
+                            <li class="flex justify-between"><span>Internet 5G</span><strong class="text-white" id="cfg-sum-gb">100 GB</strong></li>
+                            <li class="flex justify-between"><span>Karty SIM</span><strong class="text-white" id="cfg-sum-sim">1 szt.</strong></li>
+                            <li class="flex justify-between"><span>Rozmowy / SMS / MMS</span><strong class="text-white">Bez limitu</strong></li>
+                            <li class="flex justify-between"><span>Usługi dodatkowe</span><strong class="text-frost" id="cfg-sum-addons">+10 zł</strong></li>
+                            <li class="flex justify-between"><span>Rabat rodzinny</span><strong class="text-frost" id="cfg-sum-discount">0%</strong></li>
+                        </ul>
+
+                        <div class="flex items-baseline justify-between mb-6">
+                            <span class="text-sm text-neutral-400">Razem miesięcznie</span>
+                            <div class="text-right">
+                                <span class="text-4xl font-extrabold text-white" id="cfg-total-price">59</span>
+                                <span class="text-sm text-neutral-400 ml-1">zł / mies.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <button id="cfg-order-btn" type="button" class="w-full py-3.5 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-colors">
+                            Zamów skonfigurowany plan
+                        </button>
+                        <div id="cfg-feedback" class="hidden p-3.5 rounded-xl bg-frost/10 border border-frost/20 text-frost text-xs text-center"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- STOPKA -->
+    <footer class="border-t border-white/10 bg-black/80 backdrop-blur-xl mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
+                <div class="space-y-4">
+                    <a href="https://optivum-dev.github.io/frostmobile/" class="inline-flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-white text-black flex items-center justify-center"><span class="material-symbols-rounded icon-filled text-[22px]">cell_tower</span></div>
+                        <div class="flex flex-col"><span class="font-bold tracking-wider text-lg leading-none">FROST</span><span class="text-[10px] tracking-[0.28em] text-frost/80 font-medium mt-0.5">MOBILE</span></div>
+                    </a>
+                    <p class="text-sm text-neutral-400 leading-relaxed max-w-xs">Nowoczesny operator 5G zaprojektowany z myślą o niezawodności w każdych warunkach pogodowych.</p>
+                </div>
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Oferta</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li><a href="https://optivum-dev.github.io/frostmobile/abonament" class="hover:text-white transition-colors">Abonament 5G</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/na-karte" class="hover:text-white transition-colors">Na kartę</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/taryfy" class="hover:text-white transition-colors">Konfigurator własnej taryfy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Pomoc i dokumenty</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li><a href="https://optivum-dev.github.io/frostmobile/#faq" class="hover:text-white transition-colors">Najczęstsze pytania (FAQ)</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/przenies-numer" class="hover:text-white transition-colors">Przeniesienie numeru (MNP)</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/regulamin-swiadczenia-uslug" class="hover:text-white transition-colors">Regulamin świadczenia usług</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/polityka-prywatnosci" class="hover:text-white transition-colors">Polityka prywatności</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/rodo" class="hover:text-white transition-colors">RODO</a></li>
+                        <li><a href="https://optivum-dev.github.io/frostmobile/cennik-uslug" class="hover:text-white transition-colors">Cennik usług dodatkowych</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Kontakt</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li class="flex items-start gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px] mt-0.5">support_agent</span>
+                            <span>Infolinia 24/7:<br><strong class="text-white font-medium">+48 22 500 60 70</strong></span>
+                        </li>
+                        <li class="flex items-center gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px]">mail</span>
+                            <a href="mailto:kontakt@frostmobile.pl" class="hover:text-white transition-colors">kontakt@frostmobile.pl</a>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px] mt-0.5">location_on</span>
+                            <span>ul. Zimowa 12<br>00-001 Warszawa, Polska</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div class="mt-12 pt-8 border-t border-white/10 text-xs text-neutral-500 text-center sm:text-left">© 2026 FROST MOBILE. Wszelkie prawa zastrzeżone.</div>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const gbSlider = document.getElementById('cfg-gb');
+            const simSlider = document.getElementById('cfg-sim');
+            const opt5g = document.getElementById('opt-5g');
+            const optRoam = document.getElementById('opt-roam');
+            const optEsim = document.getElementById('opt-esim');
+            const optCare = document.getElementById('opt-care');
+
+            const discounts = { 1: 0, 2: 0.10, 3: 0.15, 4: 0.20, 5: 0.25 };
+
+            function recalculate() {
+                try {
+                    const gb = Number(gbSlider.value);
+                    const sim = Number(simSlider.value);
+                    const gbLabel = gb >= 500 ? 'Bez limitu GB' : `${gb} GB`;
+
+                    const basePerSim = 25 + Math.round((gb - 20) * 0.12);
+                    const addons =
+                        (opt5g.checked ? 10 : 0) +
+                        (optRoam.checked ? 15 : 0) +
+                        (optEsim.checked ? 9 : 0) +
+                        (optCare.checked ? 12 : 0);
+
+                    const discountRate = discounts[sim] || 0;
+                    const rawTotal = (basePerSim + addons) * sim;
+                    const total = Math.round(rawTotal * (1 - discountRate));
+
+                    document.getElementById('cfg-gb-label').textContent = gbLabel;
+                    document.getElementById('cfg-sim-label').textContent = sim === 1 ? '1 karta' : `${sim} karty`;
+                    document.getElementById('cfg-summary-title').textContent = `FROST Custom · ${gbLabel}`;
+                    document.getElementById('cfg-sum-gb').textContent = gbLabel;
+                    document.getElementById('cfg-sum-sim').textContent = `${sim} szt.`;
+                    document.getElementById('cfg-sum-addons').textContent = `+${addons} zł`;
+                    document.getElementById('cfg-sum-discount').textContent = `${Math.round(discountRate * 100)}%`;
+                    document.getElementById('cfg-total-price').textContent = String(total);
+                } catch (err) {
+                    console.error('Błąd przeliczania konfiguratora:', err);
+                }
+            }
+
+            [gbSlider, simSlider, opt5g, optRoam, optEsim, optCare].forEach(el => {
+                el?.addEventListener('input', recalculate);
+                el?.addEventListener('change', recalculate);
+            });
+
+            document.getElementById('cfg-order-btn')?.addEventListener('click', () => {
+                const total = document.getElementById('cfg-total-price')?.textContent || '59';
+                const title = document.getElementById('cfg-summary-title')?.textContent || 'FROST Custom';
+                const fb = document.getElementById('cfg-feedback');
+                if (fb) {
+                    fb.textContent = `Wybrano ${title} (${total} zł/mies.). Kod QR eSIM jest gotowy do aktywacji w Strefie Klienta.`;
+                    fb.classList.remove('hidden');
+                }
+            });
+
+            recalculate();
+        });
+    </script>
+</body>
+</html>

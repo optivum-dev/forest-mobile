@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="pl" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FROST MOBILE — Niezawodny zasięg w każdych warunkach</title>
+    <meta name="description" content="Nowoczesny operator sieci komórkowej 5G. Niezawodny zasięg nawet w ekstremalnych warunkach zimowych. eSIM, abonament i na kartę.">
+
+    <!-- Google Fonts: Inter & Material Symbols Rounded (Material 3) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        void: '#000000',
+                        surface: '#0a0a0a',
+                        surfaceElevated: '#121212',
+                        frost: '#e0f2fe',
+                        borderSubtle: 'rgba(255, 255, 255, 0.12)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Podstawowe style i zmienne */
+        :root {
+            color-scheme: dark;
+        }
+
+        html, body {
+            background-color: #000000;
+            color: #ffffff;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Stylowanie ikon Material 3 */
+        .material-symbols-rounded {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+            user-select: none;
+        }
+        .icon-filled {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        /* Subtelne tło ze śniegiem (canvas) */
+        #snow-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+            opacity: 0.72;
+            transition: opacity 0.45s ease;
+        }
+        #snow-canvas.hidden-snow {
+            opacity: 0;
+        }
+
+        /* Glassmorphism dla nawigacji */
+        .glass-nav {
+            background: rgba(0, 0, 0, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Animacja fal radiowych w SVG wieży BTS */
+        @keyframes radioPulse {
+            0%, 100% {
+                opacity: 0.3;
+                filter: drop-shadow(0 0 0px rgba(255, 255, 255, 0));
+            }
+            50% {
+                opacity: 1;
+                filter: drop-shadow(0 0 9px rgba(255, 255, 255, 0.5));
+            }
+        }
+        .wave-1 {
+            transform-origin: 200px 132px;
+            animation: radioPulse 2.8s infinite ease-in-out;
+        }
+        .wave-2 {
+            transform-origin: 200px 132px;
+            animation: radioPulse 2.8s infinite ease-in-out 0.45s;
+        }
+        .wave-3 {
+            transform-origin: 200px 132px;
+            animation: radioPulse 2.8s infinite ease-in-out 0.9s;
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+        .snowflake-float {
+            animation: floatSlow 6s ease-in-out infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.35; }
+            50% { opacity: 1; }
+        }
+        .twinkle-1 { animation: twinkle 3.2s infinite ease-in-out; }
+        .twinkle-2 { animation: twinkle 3.8s infinite ease-in-out 1.1s; }
+        .twinkle-3 { animation: twinkle 4.2s infinite ease-in-out 2.0s; }
+
+        /* Karta z delikatnym podświetleniem */
+        .frost-card {
+            background: rgba(10, 10, 10, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transition: border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .frost-card:hover {
+            border-color: rgba(224, 242, 254, 0.38);
+            transform: translateY(-2px);
+            box-shadow: 0 20px 40px -15px rgba(224, 242, 254, 0.08);
+        }
+
+        /* Płynny akordeon FAQ */
+        .faq-item {
+            transition: border-color 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease;
+        }
+        .faq-item.open {
+            border-color: rgba(56, 189, 248, 0.45);
+            box-shadow: 0 12px 32px -12px rgba(56, 189, 248, 0.16);
+            background: rgba(14, 18, 24, 0.92);
+        }
+        .faq-content {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.38s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.3s ease;
+            opacity: 0;
+        }
+        .faq-item.open .faq-content {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+        .faq-inner {
+            overflow: hidden;
+        }
+        .faq-icon {
+            transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1), color 0.25s ease;
+        }
+        .faq-item.open .faq-icon {
+            transform: rotate(180deg);
+            color: #38bdf8;
+        }
+        .faq-trigger:focus-visible {
+            outline: 2px solid #38bdf8;
+            outline-offset: -2px;
+            border-radius: 1rem;
+        }
+        .faq-item.open .faq-content {
+            grid-template-rows: 1fr;
+        }
+        .faq-inner {
+            overflow: hidden;
+        }
+        .faq-item.open .faq-icon {
+            transform: rotate(180deg);
+        }
+
+        /* Zakładki w Strefie Klienta */
+        .portal-tab.active {
+            background-color: #ffffff;
+            color: #000000;
+        }
+
+        /* Modale */
+        .modal-backdrop {
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        /* Stylowanie suwaków w konfiguratorze */
+        input[type="range"].frost-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"].frost-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #e0f2fe;
+            border: 3px solid #000000;
+            box-shadow: 0 0 12px rgba(224, 242, 254, 0.65);
+            cursor: pointer;
+        }
+        input[type="range"].frost-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #e0f2fe;
+            border: 3px solid #000000;
+            box-shadow: 0 0 12px rgba(224, 242, 254, 0.65);
+            cursor: pointer;
+        }
+
+        /* Zakładki w Strefie Klienta */
+        .portal-tab.active {
+            transition: height 0.2s cubic-bezier(0.25, 0.8, 0.25, 1), fill 0.2s ease;
+        }
+        @keyframes phasePulse {
+            0%, 100% { opacity: 0.65; }
+            50% { opacity: 1; }
+        }
+        .phase-active {
+            animation: phasePulse 1.4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-black text-white font-sans antialiased selection:bg-frost selection:text-black">
+
+    <!-- Subtelna animacja padającego śniegu w tle -->
+    <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+    <!-- NAWIGACJA (sticky, glassmorphism) -->
+    <header class="sticky top-0 z-50 glass-nav">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <!-- Logo -->
+                <a href="#" class="flex items-center gap-3 group">
+                    <div class="w-10 h-10 rounded-xl bg-white text-black flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                        <span class="material-symbols-rounded icon-filled text-[22px]">cell_tower</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="font-bold tracking-wider text-lg leading-none">FROST</span>
+                        <span class="text-[10px] tracking-[0.28em] text-frost/80 font-medium mt-0.5">MOBILE</span>
+                    </div>
+                </a>
+
+                <!-- Linki nawigacyjne (desktop) -->
+                <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-neutral-300">
+                    <a href="#oferta" class="hover:text-white transition-colors">Oferta</a>
+                    <a href="#konfigurator" class="hover:text-white transition-colors">Konfigurator</a>
+                    <a href="#zasieg" class="hover:text-white transition-colors">Zasięg</a>
+                    <a href="#faq" class="hover:text-white transition-colors">FAQ</a>
+                </nav>
+
+                <!-- Przyciski akcji -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button id="toggle-snow-btn" type="button" title="Włącz / wyłącz śnieg"
+                            class="w-10 h-10 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 text-frost flex items-center justify-center transition-colors">
+                        <span class="material-symbols-rounded text-[20px]">ac_unit</span>
+                    </button>
+                    <button type="button" data-open-modal="login-modal"
+                            class="px-4 sm:px-5 py-2.5 rounded-full bg-white text-black font-semibold text-xs sm:text-sm hover:bg-frost transition-colors inline-flex items-center gap-2">
+                        <span class="material-symbols-rounded text-[18px]">person</span>
+                        <span class="hidden sm:inline">Strefa Klienta</span>
+                        <span class="sm:hidden">Konto</span>
+                    </button>
+                    <!-- Przycisk menu mobilnego -->
+                    <button id="mobile-menu-btn" type="button" aria-label="Menu"
+                            class="md:hidden w-10 h-10 rounded-full border border-white/15 bg-white/5 flex items-center justify-center text-white">
+                        <span class="material-symbols-rounded text-[22px]">menu</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Menu mobilne -->
+            <div id="mobile-menu" class="hidden md:hidden pb-5 pt-2 border-t border-white/10">
+                <div class="flex flex-col gap-3 text-sm font-medium text-neutral-300">
+                    <a href="#oferta" class="mobile-nav-link py-2 px-3 rounded-xl hover:bg-white/5 hover:text-white">Oferta</a>
+                    <a href="#konfigurator" class="mobile-nav-link py-2 px-3 rounded-xl hover:bg-white/5 hover:text-white">Konfigurator</a>
+                    <a href="#zasieg" class="mobile-nav-link py-2 px-3 rounded-xl hover:bg-white/5 hover:text-white">Zasięg</a>
+                    <a href="#faq" class="mobile-nav-link py-2 px-3 rounded-xl hover:bg-white/5 hover:text-white">FAQ</a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- GŁÓWNA ZAWARTOŚĆ -->
+    <main class="relative z-10">
+
+        <!-- SEKCJA HERO -->
+        <section class="pt-12 pb-20 sm:pt-20 sm:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+                <!-- Tekst Hero -->
+                <div class="lg:col-span-7 text-center lg:text-left">
+                    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-frost/10 border border-frost/20 text-frost text-xs font-semibold uppercase tracking-wider mb-6">
+                        <span class="material-symbols-rounded text-[16px]">5g</span>
+                        Sieć nowej generacji · Odporna do -40°C
+                    </div>
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] mb-6">
+                        Niezawodny zasięg <br class="hidden sm:inline">
+                        <span class="text-transparent bg-clip-text bg-gradient-to-r from-white via-frost to-neutral-300">w każdych warunkach</span>
+                    </h1>
+                    <p class="text-neutral-400 text-base sm:text-lg max-w-xl mx-auto lg:mx-0 mb-9 leading-relaxed">
+                        Przejrzyste pakiety 5G Ultra, natychmiastowa aktywacja eSIM w 3 minuty i stabilny sygnał — od centrum Warszawy po zimowe szczyty Tatr.
+                    </p>
+                    <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
+                        <a href="#oferta" class="w-full sm:w-auto px-8 py-4 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-all inline-flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(255,255,255,0.16)]">
+                            <span class="material-symbols-rounded text-[20px]">bolt</span>
+                            Zobacz ofertę 5G
+                        </a>
+                        <a href="#konfigurator" class="w-full sm:w-auto px-8 py-4 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white/10 hover:border-frost/50 transition-all inline-flex items-center justify-center gap-2">
+                            <span class="material-symbols-rounded text-[20px]">tune</span>
+                            Zbuduj własny plan
+                        </a>
+                    </div>
+
+                    <!-- Szybkie statystyki -->
+                    <div class="grid grid-cols-3 gap-4 max-w-lg mx-auto lg:mx-0 mt-12 pt-8 border-t border-white/10">
+                        <div>
+                            <div class="text-2xl sm:text-3xl font-extrabold text-white">99.8%</div>
+                            <div class="text-xs text-neutral-400 mt-1">Populacji w zasięgu</div>
+                        </div>
+                        <div>
+                            <div class="text-2xl sm:text-3xl font-extrabold text-frost">1.2 Gb/s</div>
+                            <div class="text-xs text-neutral-400 mt-1">5G Ultra C-Band</div>
+                        </div>
+                        <div>
+                            <div class="text-2xl sm:text-3xl font-extrabold text-white">3 min</div>
+                            <div class="text-xs text-neutral-400 mt-1">Aktywacja eSIM</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Animowana ilustracja SVG wieży BTS (1:1 do zimowej grafiki) -->
+                <div class="lg:col-span-5 flex items-center justify-center">
+                    <div class="relative w-full max-w-[380px] aspect-[400/420] flex items-center justify-center">
+                        <!-- Delikatna poświata za wieżą -->
+                        <div class="absolute inset-8 bg-frost/10 blur-3xl rounded-full pointer-events-none"></div>
+
+                        <svg viewBox="0 0 400 420" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full relative z-10 drop-shadow-[0_0_16px_rgba(255,255,255,0.16)]" role="img" aria-label="Animowana zimowa wieża BTS FROST MOBILE">
+                            <!-- Fale radiowe i gałązki szronu po bokach anten (animowane) -->
+                            <!-- Wewnętrzne łuki (wave-1) -->
+                            <g class="wave-1" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" fill="none">
+                                <path d="M148 110 C138 124, 138 142, 148 156"/>
+                                <path d="M252 110 C262 124, 262 142, 252 156"/>
+                            </g>
+                            <!-- Środkowe łuki (wave-2) -->
+                            <g class="wave-2" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round" fill="none">
+                                <path d="M132 95 C115 117, 115 149, 132 171"/>
+                                <path d="M268 95 C285 117, 285 149, 268 171"/>
+                                <!-- Drobne sople pod środkowym łukiem -->
+                                <path d="M126 164 L128 180 L131 168 Z" fill="#FFFFFF" stroke="none"/>
+                                <path d="M269 168 L272 180 L274 164 Z" fill="#FFFFFF" stroke="none"/>
+                            </g>
+                            <!-- Zewnętrzne łuki z długimi soplami i gałązkami szronu (wave-3) -->
+                            <g class="wave-3">
+                                <g stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" fill="none">
+                                    <path d="M114 82 C90 112, 90 156, 114 186"/>
+                                    <path d="M286 82 C310 112, 310 156, 286 186"/>
+                                </g>
+                                <!-- Długie, ostre sople zwisające z zewnętrznych łuków -->
+                                <g fill="#FFFFFF">
+                                    <path d="M105 173 L109 206 L114 179 Z"/>
+                                    <path d="M97 160 L100 182 L103 164 Z"/>
+                                    <path d="M286 179 L291 206 L295 173 Z"/>
+                                    <path d="M297 164 L300 182 L303 160 Z"/>
+                                </g>
+                                <!-- Gałązki szronu po lewej stronie -->
+                                <g stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none">
+                                    <line x1="94" y1="134" x2="64" y2="134"/>
+                                    <polyline points="82,128 77,134 82,140"/>
+                                    <polyline points="73,129 69,134 73,139"/>
+                                    <line x1="98" y1="112" x2="72" y2="96"/>
+                                    <polyline points="88,100 84,104 82,109"/>
+                                    <polyline points="81,96 77,100 76,105"/>
+                                    <line x1="98" y1="156" x2="72" y2="172"/>
+                                    <polyline points="82,159 84,164 88,168"/>
+                                    <polyline points="76,163 77,168 81,172"/>
+                                </g>
+                                <!-- Gałązki szronu po prawej stronie -->
+                                <g stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none">
+                                    <line x1="306" y1="134" x2="336" y2="134"/>
+                                    <polyline points="318,128 323,134 318,140"/>
+                                    <polyline points="327,129 331,134 327,139"/>
+                                    <line x1="302" y1="112" x2="328" y2="96"/>
+                                    <polyline points="312,100 316,104 318,109"/>
+                                    <polyline points="319,96 323,100 324,105"/>
+                                    <line x1="302" y1="156" x2="328" y2="172"/>
+                                    <polyline points="318,159 316,164 312,168"/>
+                                    <polyline points="324,163 323,168 319,172"/>
+                                </g>
+                            </g>
+
+                            <!-- Konstrukcja wieży (trzypoziomowa kratownica w kształcie litery A) -->
+                            <g stroke="#FFFFFF" stroke-linejoin="round" stroke-linecap="round" fill="none">
+                                <!-- Centralny pionowy maszt -->
+                                <line x1="200" y1="158" x2="200" y2="372" stroke-width="6.5"/>
+                                <!-- Dwie główne grube nogi boczne -->
+                                <line x1="192" y1="164" x2="128" y2="372" stroke-width="7.5"/>
+                                <line x1="208" y1="164" x2="272" y2="372" stroke-width="7.5"/>
+
+                                <!-- Poziom 1 (górny) + krzyżulce X -->
+                                <line x1="176" y1="216" x2="224" y2="216" stroke-width="4.5"/>
+                                <line x1="184" y1="186" x2="224" y2="216" stroke-width="3.5"/>
+                                <line x1="216" y1="186" x2="176" y2="216" stroke-width="3.5"/>
+
+                                <!-- Poziom 2 (środkowy) + krzyżulce X -->
+                                <line x1="160" y1="268" x2="240" y2="268" stroke-width="4.5"/>
+                                <line x1="176" y1="216" x2="240" y2="268" stroke-width="3.8"/>
+                                <line x1="224" y1="216" x2="160" y2="268" stroke-width="3.8"/>
+
+                                <!-- Poziom 3 (dolny) + krzyżulce X -->
+                                <line x1="142" y1="322" x2="258" y2="322" stroke-width="4.5"/>
+                                <line x1="160" y1="268" x2="258" y2="322" stroke-width="4"/>
+                                <line x1="240" y1="268" x2="142" y2="322" stroke-width="4"/>
+                                <!-- Dolna sekcja przy zaspach -->
+                                <line x1="142" y1="322" x2="266" y2="369" stroke-width="4.2"/>
+                                <line x1="258" y1="322" x2="134" y2="369" stroke-width="4.2"/>
+                            </g>
+
+                            <!-- Czapy śniegu i sople na belkach kratownicy -->
+                            <g fill="#FFFFFF">
+                                <path d="M161 268 Q174 261 186 266 Q192 268 197 264 Q200 262 200 268 Z"/>
+                                <path d="M200 268 Q214 261 226 266 Q233 263 239 268 Z"/>
+                                <path d="M144 322 Q158 313 172 319 Q184 316 196 322 Z"/>
+                                <path d="M204 322 Q218 314 232 320 Q244 315 256 322 Z"/>
+                                <path d="M150 322 L152.5 340 L155 322 Z"/>
+                                <path d="M158 322 L160 333 L162 322 Z"/>
+                                <path d="M238 322 L240 334 L242 322 Z"/>
+                                <path d="M245 322 L247.5 341 L250 322 Z"/>
+                            </g>
+
+                            <!-- Głowica z trzema antenami sektorowymi i odgromnikiem -->
+                            <g>
+                                <!-- Pionowy odgromnik na szczycie -->
+                                <rect x="196.5" y="60" width="7" height="32" rx="3.5" fill="#FFFFFF"/>
+
+                                <!-- Poziome wsporniki -->
+                                <rect x="172" y="114" width="56" height="6.5" rx="2" fill="#FFFFFF"/>
+                                <rect x="172" y="142" width="56" height="6.5" rx="2" fill="#FFFFFF"/>
+
+                                <!-- Lewa antena sektorowa -->
+                                <rect x="158" y="98" width="18" height="68" rx="6" fill="#000000" stroke="#FFFFFF" stroke-width="5"/>
+                                <path d="M154.5 103 C154.5 92, 179.5 92, 179.5 103 C179.5 107, 175 109, 173 105 C170 112, 166 112, 164 106 C161 114, 154.5 112, 154.5 103 Z" fill="#FFFFFF"/>
+                                <path d="M159 166 L161.5 190 L164.5 166 Z" fill="#FFFFFF"/>
+                                <path d="M167 166 L169.5 180 L172 166 Z" fill="#FFFFFF"/>
+
+                                <!-- Środkowa antena sektorowa -->
+                                <rect x="187" y="88" width="26" height="78" rx="7.5" fill="#000000" stroke="#FFFFFF" stroke-width="5.5"/>
+                                <path d="M183 94 C183 80, 217 80, 217 94 C217 101, 212 103, 210 97 C207 104, 202 102, 200 96 C197 105, 191 103, 189 96 C187 102, 183 100, 183 94 Z" fill="#FFFFFF"/>
+
+                                <!-- Prawa antena sektorowa -->
+                                <rect x="224" y="98" width="18" height="68" rx="6" fill="#000000" stroke="#FFFFFF" stroke-width="5"/>
+                                <path d="M220.5 103 C220.5 92, 245.5 92, 245.5 103 C245.5 112, 239 114, 236 106 C234 112, 230 112, 227 105 C225 109, 220.5 107, 220.5 103 Z" fill="#FFFFFF"/>
+                                <path d="M228 166 L230.5 180 L233 166 Z" fill="#FFFFFF"/>
+                                <path d="M235.5 166 L238.5 190 L241 166 Z" fill="#FFFFFF"/>
+                            </g>
+
+                            <!-- 4 zygzakowate konturowe choinki po bokach -->
+                            <g stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none">
+                                <path d="M84 342 L77 354 L82 354 L75 366 L81 366 L73 378 L95 378 L87 366 L93 366 L86 354 L91 354 Z"/>
+                                <line x1="84" y1="378" x2="84" y2="383"/>
+
+                                <path d="M104 352 L98 361 L102 361 L97 371 L111 371 L106 361 L110 361 Z"/>
+                                <line x1="104" y1="371" x2="104" y2="375"/>
+
+                                <path d="M300 338 L292 352 L297 352 L290 365 L296 365 L288 377 L312 377 L304 365 L310 365 L303 352 L308 352 Z"/>
+                                <line x1="300" y1="377" x2="300" y2="381"/>
+
+                                <path d="M322 353 L316 362 L320 362 L315 372 L329 372 L324 362 L328 362 Z"/>
+                                <line x1="322" y1="372" x2="322" y2="378"/>
+                            </g>
+
+                            <!-- Faliste zaspy śnieżne u podstawy -->
+                            <g stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none">
+                                <path d="M52 386 Q95 374 136 376 Q170 378 195 385"/>
+                                <path d="M148 378 Q195 368 242 374 Q282 379 348 386"/>
+                                <path d="M88 381 Q108 373 128 382" stroke-width="1.8" opacity="0.8"/>
+                                <path d="M222 377 Q245 369 268 379" stroke-width="1.8" opacity="0.8"/>
+                            </g>
+                            <g fill="#FFFFFF">
+                                <circle cx="114" cy="389" r="1.4"/>
+                                <circle cx="132" cy="392" r="1.1"/>
+                                <circle cx="176" cy="389" r="1.2"/>
+                                <circle cx="242" cy="386" r="1.5"/>
+                                <circle cx="272" cy="389" r="1.3"/>
+                                <circle cx="298" cy="391" r="1.1"/>
+                            </g>
+
+                            <!-- 6-ramienne śnieżynki wokół wieży -->
+                            <g stroke="#FFFFFF" stroke-linecap="round" fill="none" class="snowflake-float">
+                                <g transform="translate(114, 272)" stroke-width="2.2">
+                                    <line x1="0" y1="-19" x2="0" y2="19"/>
+                                    <line x1="-16.5" y1="-9.5" x2="16.5" y2="9.5"/>
+                                    <line x1="-16.5" y1="9.5" x2="16.5" y2="-9.5"/>
+                                    <polyline points="-4.5,-13 0,-9 4.5,-13"/>
+                                    <polyline points="-4.5,13 0,9 4.5,13"/>
+                                    <polyline points="-13,-2.5 -8.5,-5 -9.5,-10"/>
+                                    <polyline points="13,2.5 8.5,5 9.5,10"/>
+                                    <polyline points="-13,2.5 -8.5,5 -9.5,10"/>
+                                    <polyline points="13,-2.5 8.5,-5 9.5,-10"/>
+                                </g>
+                                <g transform="translate(142, 214) scale(0.68)" stroke-width="2.2">
+                                    <line x1="0" y1="-16" x2="0" y2="16"/>
+                                    <line x1="-14" y1="-8" x2="14" y2="8"/>
+                                    <line x1="-14" y1="8" x2="14" y2="-8"/>
+                                    <polyline points="-4,-11 0,-7.5 4,-11"/>
+                                    <polyline points="-4,11 0,7.5 4,11"/>
+                                </g>
+                                <g transform="translate(146, 78) scale(0.45)" stroke-width="2.6">
+                                    <line x1="0" y1="-16" x2="0" y2="16"/>
+                                    <line x1="-14" y1="-8" x2="14" y2="8"/>
+                                    <line x1="-14" y1="8" x2="14" y2="-8"/>
+                                </g>
+                                <g transform="translate(248, 56) scale(0.62)" stroke-width="2.3">
+                                    <line x1="0" y1="-16" x2="0" y2="16"/>
+                                    <line x1="-14" y1="-8" x2="14" y2="8"/>
+                                    <line x1="-14" y1="8" x2="14" y2="-8"/>
+                                    <polyline points="-4,-11 0,-7.5 4,-11"/>
+                                    <polyline points="-4,11 0,7.5 4,11"/>
+                                </g>
+                                <g transform="translate(268, 226) scale(0.88)" stroke-width="2.2">
+                                    <line x1="0" y1="-19" x2="0" y2="19"/>
+                                    <line x1="-16.5" y1="-9.5" x2="16.5" y2="9.5"/>
+                                    <line x1="-16.5" y1="9.5" x2="16.5" y2="-9.5"/>
+                                    <polyline points="-4.5,-13 0,-9 4.5,-13"/>
+                                    <polyline points="-4.5,13 0,9 4.5,13"/>
+                                    <polyline points="-13,-2.5 -8.5,-5 -9.5,-10"/>
+                                    <polyline points="13,2.5 8.5,5 9.5,10"/>
+                                </g>
+                                <g transform="translate(298, 278) scale(0.62)" stroke-width="2.4">
+                                    <line x1="0" y1="-16" x2="0" y2="16"/>
+                                    <line x1="-14" y1="-8" x2="14" y2="8"/>
+                                    <line x1="-14" y1="8" x2="14" y2="-8"/>
+                                    <polyline points="-4,-11 0,-7.5 4,-11"/>
+                                    <polyline points="-4,11 0,7.5 4,11"/>
+                                </g>
+                            </g>
+
+                            <!-- Migoczące kropki i puste kółeczka śniegu -->
+                            <g fill="#FFFFFF">
+                                <circle cx="168" cy="48" r="2.2" class="twinkle-1"/>
+                                <circle cx="220" cy="44" r="1.4" class="twinkle-2"/>
+                                <circle cx="122" cy="60" r="1.3" class="twinkle-3"/>
+                                <circle cx="272" cy="78" r="1.8" class="twinkle-1"/>
+                                <circle cx="304" cy="66" r="1.5" class="twinkle-2"/>
+                                <circle cx="84" cy="212" r="2" class="twinkle-3"/>
+                                <circle cx="316" cy="202" r="1.4" class="twinkle-1"/>
+                                <circle cx="318" cy="260" r="1.6" class="twinkle-2"/>
+                                <circle cx="278" cy="304" r="2.1" class="twinkle-3"/>
+                                <circle cx="102" cy="308" r="1.6" class="twinkle-1"/>
+                                <circle cx="94" cy="328" r="1.9" class="twinkle-2"/>
+                                <circle cx="152" cy="284" r="1.2" class="twinkle-3"/>
+                                <circle cx="256" cy="196" r="1.5" class="twinkle-1"/>
+                            </g>
+                            <g stroke="#FFFFFF" stroke-width="1.2" fill="none">
+                                <circle cx="72" cy="252" r="2" class="twinkle-2"/>
+                                <circle cx="312" cy="316" r="2.2" class="twinkle-1"/>
+                                <circle cx="86" cy="296" r="1.6" class="twinkle-3"/>
+                            </g>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEKCJA OFERTA (TARYFY) -->
+        <section id="oferta" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <div class="text-center max-w-2xl mx-auto mb-12">
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Wybierz swój plan</h2>
+                <p class="text-neutral-400 text-base">Przejrzyste zasady, zero gwiazdek i pełna prędkość 5G w każdym pakiecie. Zmieniaj lub rezygnuj w dowolnym momencie.</p>
+
+                <!-- Przełącznik Abonament / Na kartę -->
+                <div class="inline-flex items-center p-1.5 mt-8 rounded-full bg-surfaceElevated border border-white/12">
+                    <button id="toggle-postpaid" type="button" class="px-6 py-2.5 rounded-full text-sm font-semibold transition-all bg-white text-black shadow-sm">
+                        Abonament
+                    </button>
+                    <button id="toggle-prepaid" type="button" class="px-6 py-2.5 rounded-full text-sm font-semibold transition-all text-neutral-400 hover:text-white">
+                        Na kartę / Subskrypcja
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+                <!-- Plan 1: Frost Mini -->
+                <div class="frost-card rounded-3xl p-8 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-6">
+                            <div class="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+                                <span class="material-symbols-rounded text-frost text-[26px]">signal_cellular_alt</span>
+                            </div>
+                            <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/5 text-neutral-300 border border-white/10" id="plan-1-badge">Umowa na 12 mies.</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-1" id="plan-1-name">Frost Mini</h3>
+                        <p class="text-neutral-400 text-sm mb-6">Idealny na co dzień i do pracy w sieci.</p>
+                        <div class="flex items-baseline gap-1 mb-6">
+                            <span class="text-4xl font-extrabold tracking-tight" id="plan-1-price">35</span>
+                            <span class="text-neutral-400 font-medium">zł / mies.</span>
+                        </div>
+                        <ul class="space-y-3.5 text-sm text-neutral-300 border-t border-white/10 pt-6">
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span id="plan-1-gb"><strong class="text-white">40 GB</strong> internetu 5G</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span>Rozmowy, SMS i MMS bez limitu</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span id="plan-1-roam">8 GB w roamingu UE</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span>eSIM lub tradycyjna karta SIM</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" class="order-plan-btn mt-8 w-full py-3.5 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white hover:text-black transition-all" data-plan-index="0">
+                        Wybieram Frost Mini
+                    </button>
+                </div>
+
+                <!-- Plan 2: Frost 5G (Polecany) -->
+                <div class="frost-card rounded-3xl p-8 flex flex-col justify-between relative border-white/40 bg-gradient-to-b from-[#141414] to-[#0a0a0a]">
+                    <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-white text-black text-xs font-bold tracking-wide uppercase whitespace-nowrap">
+                        Najczęściej wybierany
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-6 mt-2">
+                            <div class="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center">
+                                <span class="material-symbols-rounded icon-filled text-[26px]">5g</span>
+                            </div>
+                            <span class="text-xs font-medium px-3 py-1 rounded-full bg-frost/10 text-frost border border-frost/20" id="plan-2-badge">Umowa na 12 mies.</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-1" id="plan-2-name">Frost 5G</h3>
+                        <p class="text-neutral-400 text-sm mb-6">Ogromny pakiet danych bez spowolnień.</p>
+                        <div class="flex items-baseline gap-1 mb-6">
+                            <span class="text-4xl font-extrabold tracking-tight" id="plan-2-price">49</span>
+                            <span class="text-neutral-400 font-medium">zł / mies.</span>
+                        </div>
+                        <ul class="space-y-3.5 text-sm text-neutral-300 border-t border-white/10 pt-6">
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-white text-[20px]">check_circle</span>
+                                <span id="plan-2-gb"><strong class="text-white">120 GB</strong> internetu 5G Ultra</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-white text-[20px]">check_circle</span>
+                                <span>Rozmowy, SMS i MMS bez limitu</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-white text-[20px]">check_circle</span>
+                                <span id="plan-2-roam">15 GB w roamingu UE</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-white text-[20px]">check_circle</span>
+                                <span>Priorytet na nadajnikach w górach</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" class="order-plan-btn mt-8 w-full py-3.5 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-all shadow-[0_0_20px_rgba(255,255,255,0.15)]" data-plan-index="1">
+                        Wybieram Frost 5G
+                    </button>
+                </div>
+
+                <!-- Plan 3: Frost Unlimited -->
+                <div class="frost-card rounded-3xl p-8 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-6">
+                            <div class="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+                                <span class="material-symbols-rounded text-frost text-[26px]">all_inclusive</span>
+                            </div>
+                            <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/5 text-neutral-300 border border-white/10" id="plan-3-badge">Bez limitu danych</span>
+                        </div>
+                        <h3 class="text-xl font-bold mb-1" id="plan-3-name">Frost Unlimited</h3>
+                        <p class="text-neutral-400 text-sm mb-6">Pełna swoboda dla najbardziej wymagających.</p>
+                        <div class="flex items-baseline gap-1 mb-6">
+                            <span class="text-4xl font-extrabold tracking-tight" id="plan-3-price">69</span>
+                            <span class="text-neutral-400 font-medium">zł / mies.</span>
+                        </div>
+                        <ul class="space-y-3.5 text-sm text-neutral-300 border-t border-white/10 pt-6">
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span id="plan-3-gb"><strong class="text-white">Bez limitu GB</strong> i prędkości</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span>Rozmowy, SMS i MMS bez limitu</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span id="plan-3-roam">25 GB w roamingu UE</span>
+                            </li>
+                            <li class="flex items-center gap-3">
+                                <span class="material-symbols-rounded text-frost text-[20px]">check_circle</span>
+                                <span>MultiSIM (dodatkowy eSIM na zegarek)</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" class="order-plan-btn mt-8 w-full py-3.5 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white hover:text-black transition-all" data-plan-index="2">
+                        Wybieram Unlimited
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEKCJA KONFIGURATOR WŁASNEJ TARYFY -->
+        <section id="konfigurator" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <div class="text-center max-w-2xl mx-auto mb-12">
+                <div class="inline-flex items-center gap-2 text-frost text-xs font-semibold uppercase tracking-wider mb-3">
+                    <span class="material-symbols-rounded text-[18px]">tune</span>
+                    Kalkulator oferty
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Zbuduj własną taryfę</h2>
+                <p class="text-neutral-400">Dostosuj ilość internetu, liczbę kart SIM dla rodziny oraz dodatkowe usługi. Cena przelicza się na żywo.</p>
+            </div>
+
+            <div class="frost-card rounded-3xl p-6 sm:p-10">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+                    <!-- Suwaki i opcje -->
+                    <div class="lg:col-span-7 space-y-8">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <label for="cfg-gb" class="font-semibold flex items-center gap-2">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">data_usage</span>
+                                    Pakiet internetu 5G
+                                </label>
+                                <span id="cfg-gb-label" class="text-xl font-bold text-frost">100 GB</span>
+                            </div>
+                            <input type="range" id="cfg-gb" min="20" max="500" step="20" value="100" class="frost-slider">
+                            <div class="flex justify-between text-xs text-neutral-500 mt-2">
+                                <span>20 GB</span>
+                                <span>160 GB</span>
+                                <span>300 GB</span>
+                                <span>500 GB (Bez limitu)</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <label for="cfg-sim" class="font-semibold flex items-center gap-2">
+                                    <span class="material-symbols-rounded text-frost text-[20px]">group</span>
+                                    Liczba kart SIM / rodzinnych
+                                </label>
+                                <span id="cfg-sim-label" class="text-xl font-bold text-white">1 karta</span>
+                            </div>
+                            <input type="range" id="cfg-sim" min="1" max="5" step="1" value="1" class="frost-slider">
+                            <div class="flex justify-between text-xs text-neutral-500 mt-2">
+                                <span>1</span><span>2 (-10%)</span><span>3 (-15%)</span><span>4 (-20%)</span><span>5 (-25%)</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h4 class="font-semibold text-sm text-neutral-300 mb-3">Usługi dodatkowe</h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                    <div class="flex items-center gap-3">
+                                        <span class="material-symbols-rounded text-frost text-[20px]">5g</span>
+                                        <div>
+                                            <div class="text-sm font-medium">5G Ultra</div>
+                                            <div class="text-xs text-neutral-400">Do 1.2 Gb/s</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-frost font-medium">+10 zł</span>
+                                        <input type="checkbox" id="opt-5g" checked class="w-4 h-4 accent-white rounded">
+                                    </div>
+                                </label>
+
+                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                    <div class="flex items-center gap-3">
+                                        <span class="material-symbols-rounded text-frost text-[20px]">public</span>
+                                        <div>
+                                            <div class="text-sm font-medium">Roaming UE+</div>
+                                            <div class="text-xs text-neutral-400">30 GB w UE / UK / CH</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-frost font-medium">+15 zł</span>
+                                        <input type="checkbox" id="opt-roam" class="w-4 h-4 accent-white rounded">
+                                    </div>
+                                </label>
+
+                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                    <div class="flex items-center gap-3">
+                                        <span class="material-symbols-rounded text-frost text-[20px]">watch</span>
+                                        <div>
+                                            <div class="text-sm font-medium">MultiSIM / eSIM</div>
+                                            <div class="text-xs text-neutral-400">Numer na zegarku</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-frost font-medium">+9 zł</span>
+                                        <input type="checkbox" id="opt-esim" class="w-4 h-4 accent-white rounded">
+                                    </div>
+                                </label>
+
+                                <label class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/12 cursor-pointer hover:border-frost/40 transition-colors">
+                                    <div class="flex items-center gap-3">
+                                        <span class="material-symbols-rounded text-frost text-[20px]">shield</span>
+                                        <div>
+                                            <div class="text-sm font-medium">Ochrona ekranu</div>
+                                            <div class="text-xs text-neutral-400">Pakiet Frost Care</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-frost font-medium">+12 zł</span>
+                                        <input type="checkbox" id="opt-care" class="w-4 h-4 accent-white rounded">
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Podsumowanie ceny -->
+                    <div class="lg:col-span-5 bg-black/85 border border-white/15 rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+                        <div>
+                            <div class="text-xs uppercase tracking-wider text-frost font-semibold mb-2">Twoja konfiguracja</div>
+                            <h3 class="text-2xl font-bold mb-6" id="cfg-summary-title">FROST Custom · 100 GB</h3>
+
+                            <ul class="space-y-3 text-sm text-neutral-300 border-b border-white/10 pb-6 mb-6">
+                                <li class="flex justify-between"><span>Internet 5G</span><strong class="text-white" id="cfg-sum-gb">100 GB</strong></li>
+                                <li class="flex justify-between"><span>Karty SIM</span><strong class="text-white" id="cfg-sum-sim">1 szt.</strong></li>
+                                <li class="flex justify-between"><span>Rozmowy / SMS / MMS</span><strong class="text-white">Bez limitu</strong></li>
+                                <li class="flex justify-between"><span>Usługi dodatkowe</span><strong class="text-frost" id="cfg-sum-addons">+10 zł</strong></li>
+                                <li class="flex justify-between"><span>Rabat rodzinny</span><strong class="text-frost" id="cfg-sum-discount">0%</strong></li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEKCJA FAQ -->
+        <section id="faq" class="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
+            <div class="text-center mb-12">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-frost/10 border border-frost/20 text-frost text-xs font-semibold uppercase tracking-wider mb-4">
+                    <span class="material-symbols-rounded text-[16px]">help</span>
+                    Pomoc i odpowiedzi
+                </div>
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-3">Najczęstsze pytania</h2>
+                <p class="text-neutral-400 text-sm sm:text-base max-w-xl mx-auto">Wszystko, co warto wiedzieć o eSIM, przeniesieniu numeru, zasięgu 5G Ultra, roamingu i płatnościach.</p>
+            </div>
+
+            <div class="space-y-3.5" id="faq-accordion">
+                <!-- Pytanie 1: eSIM -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-1"
+                                id="faq-btn-1">
+                            <span class="font-semibold text-sm sm:text-base text-white">Jak szybko aktywuję kartę eSIM w FROST MOBILE?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-1" role="region" aria-labelledby="faq-btn-1" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Kod QR do aktywacji profilu eSIM trafia na Twój adres e-mail oraz do zakładki <strong class="text-white">eSIM / QR</strong> w Strefie Klienta w ciągu 3 minut od złożenia zamówienia. Wystarczy zeskanować go w ustawieniach telefonu, aby od razu połączyć się z siecią 5G.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pytanie 2: MNP -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-2"
+                                id="faq-btn-2">
+                            <span class="font-semibold text-sm sm:text-base text-white">Czy przeniesienie numeru (MNP) jest bezpłatne?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-2" role="region" aria-labelledby="faq-btn-2" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Tak, przeniesienie numeru od dowolnego polskiego operatora (Orange, Play, Plus, T-Mobile i innych) jest całkowicie darmowe. Wniosek złożysz online w kilka chwil w Strefie Klienta, a my zajmiemy się wszystkimi formalnościami.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pytanie 3: Zasięg 5G Ultra i odporność zimowa BTS -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-3"
+                                id="faq-btn-3">
+                            <span class="font-semibold text-sm sm:text-base text-white">Czy zasięg 5G Ultra działa w górach i przy silnych mrozach?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-3" role="region" aria-labelledby="faq-btn-3" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Nasze stacje bazowe BTS są zaprojektowane do pracy w temperaturach do <strong class="text-frost">-40°C</strong>, wyposażone w podgrzewane panele antenowe oraz awaryjne zasilanie akumulatorowe. Zapewnia to stabilny sygnał 5G/LTE+ zarówno w miastach, jak i na zimowych szlakach.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pytanie 4: Roaming UE -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-4"
+                                id="faq-btn-4">
+                            <span class="font-semibold text-sm sm:text-base text-white">Jak działa roaming w Unii Europejskiej?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-4" role="region" aria-labelledby="faq-btn-4" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Każdy plan zawiera darmowy pakiet danych do wykorzystania w całej UE (od 6 GB do 25 GB w zależności od taryfy) oraz nielimitowane rozmowy i SMS-y. W konfiguratorze możesz dokupić opcję <strong class="text-white">Roaming UE+</strong> z pulą 30 GB obejmującą także Wielką Brytanię i Szwajcarię.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pytanie 5: Brak długich umów i wypowiedzenie -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-5"
+                                id="faq-btn-5">
+                            <span class="font-semibold text-sm sm:text-base text-white">Czy mogę zmienić pakiet lub zrezygnować bez długiej umowy?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-5" role="region" aria-labelledby="faq-btn-5" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Oczywiście. W opcji <strong class="text-white">Na kartę / Subskrypcja</strong> oraz w planach zbudowanych w konfiguratorze nie ma długoterminowych zobowiązań. Pakiet możesz zmienić lub anulować jednym kliknięciem w Strefie Klienta — bez opłat dodatkowych i okresu wypowiedzenia.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pytanie 6: Faktury i płatności -->
+                <div class="faq-item frost-card rounded-2xl">
+                    <h3>
+                        <button type="button"
+                                class="faq-trigger w-full px-6 py-5 flex items-center justify-between text-left gap-4"
+                                aria-expanded="false"
+                                aria-controls="faq-panel-6"
+                                id="faq-btn-6">
+                            <span class="font-semibold text-sm sm:text-base text-white">Gdzie znajdę faktury i jak mogę opłacić usługi?</span>
+                            <span class="material-symbols-rounded faq-icon text-frost shrink-0 text-[24px]" aria-hidden="true">expand_more</span>
+                        </button>
+                    </h3>
+                    <div id="faq-panel-6" role="region" aria-labelledby="faq-btn-6" class="faq-content">
+                        <div class="faq-inner">
+                            <div class="px-6 pb-5 pt-1 text-sm text-neutral-300 leading-relaxed border-t border-white/5">
+                                Wszystkie faktury VAT w formacie PDF znajdziesz w Strefie Klienta w zakładce <strong class="text-white">Faktury</strong>, a także otrzymasz je e-mailem. Płatności obsługujemy błyskawicznie przez BLIK, Apple Pay, Google Pay, kartę płatniczą oraz przelew tradycyjny.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- STOPKA (4 KOLUMNY) -->
+    <footer class="relative z-10 border-t border-white/10 bg-black/80 backdrop-blur-xl mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
+                <!-- Kolumna 1: Logo i opis -->
+                <div class="space-y-4">
+                    <a href="#" class="inline-flex items-center gap-3 group">
+                        <div class="w-10 h-10 rounded-xl bg-white text-black flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                            <span class="material-symbols-rounded icon-filled text-[22px]">cell_tower</span>
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="font-bold tracking-wider text-lg leading-none">FROST</span>
+                            <span class="text-[10px] tracking-[0.28em] text-frost/80 font-medium mt-0.5">MOBILE</span>
+                        </div>
+                    </a>
+                    <p class="text-sm text-neutral-400 leading-relaxed max-w-xs">
+                        Nowoczesny operator 5G zaprojektowany z myślą o niezawodności w każdych warunkach pogodowych. Szybki eSIM i przejrzyste zasady.
+                    </p>
+                    <div class="inline-flex items-center gap-2 text-xs text-frost/90 bg-frost/10 border border-frost/20 px-3 py-1.5 rounded-full">
+                        <span class="material-symbols-rounded text-[14px]">ac_unit</span>
+                        Infrastruktura odporna do -40°C
+                    </div>
+                </div>
+
+                <!-- Kolumna 2: Oferta -->
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Oferta</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li><a href="#oferta" class="hover:text-white transition-colors">Abonament 5G</a></li>
+                        <li><a href="#oferta" class="hover:text-white transition-colors">Na kartę / Subskrypcja</a></li>
+                        <li><a href="#konfigurator" class="hover:text-white transition-colors">Konfigurator własnej taryfy</a></li>
+                        <li><a href="#zasieg" class="hover:text-white transition-colors">Sprawdzacz zasięgu 5G / LTE</a></li>
+                    </ul>
+                </div>
+
+                <!-- Kolumna 3: Pomoc i dokumenty -->
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Pomoc i dokumenty</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li><a href="#faq" class="hover:text-white transition-colors">Najczęstsze pytania (FAQ)</a></li>
+                        <li><button type="button" data-open-modal="login-modal" class="hover:text-white transition-colors text-left">Przeniesienie numeru (MNP)</button></li>
+                        <li><a href="#faq" class="hover:text-white transition-colors">Regulamin świadczenia usług</a></li>
+                        <li><a href="#faq" class="hover:text-white transition-colors">Polityka prywatności i RODO</a></li>
+                        <li><a href="#oferta" class="hover:text-white transition-colors">Cennik usług dodatkowych</a></li>
+                    </ul>
+                </div>
+
+                <!-- Kolumna 4: Kontakt -->
+                <div>
+                    <h4 class="text-sm font-semibold text-white uppercase tracking-wider mb-4">Kontakt</h4>
+                    <ul class="space-y-3 text-sm text-neutral-400">
+                        <li class="flex items-start gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px] mt-0.5">support_agent</span>
+                            <span>Infolinia 24/7:<br><strong class="text-white font-medium">+48 22 500 60 70</strong></span>
+                        </li>
+                        <li class="flex items-center gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px]">mail</span>
+                            <a href="mailto:kontakt@frostmobile.pl" class="hover:text-white transition-colors">kontakt@frostmobile.pl</a>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="material-symbols-rounded text-frost text-[18px] mt-0.5">location_on</span>
+                            <span>ul. Zimowa 12<br>00-001 Warszawa, Polska</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Dolny pasek praw autorskich -->
+            <div class="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
+                <p>© 2026 FROST MOBILE. Wszelkie prawa zastrzeżone.</p>
+                <div class="flex items-center gap-4 text-neutral-400">
+                    <span class="inline-flex items-center gap-1"><span class="material-symbols-rounded text-[16px]">verified_user</span> SSL / eSIM</span>
+                    <span class="inline-flex items-center gap-1"><span class="material-symbols-rounded text-[16px]">5g</span> 5G Ultra</span>
+                    <span class="inline-flex items-center gap-1"><span class="material-symbols-rounded text-[16px]">wifi_calling_3</span> VoLTE</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- MODAL: STREFA KLIENTA (4 zakładki) -->
+    <div id="login-modal" class="modal hidden fixed inset-0 z-[100] flex items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+        <div class="w-full max-w-2xl bg-[#0e0e0e] border border-white/15 rounded-3xl p-6 sm:p-8 relative shadow-2xl max-h-[90vh] overflow-y-auto">
+            <button type="button" data-close-modal class="absolute top-5 right-5 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors" aria-label="Zamknij">
+                <span class="material-symbols-rounded text-[22px]">close</span>
+            </button>
+
+            <!-- Ekran logowania -->
+            <div id="portal-login-view" class="max-w-md mx-auto py-2">
+                <div class="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center mb-5">
+                    <span class="material-symbols-rounded text-white text-[26px]">lock</span>
+                </div>
+                <h3 id="login-modal-title" class="text-2xl font-bold mb-1">Strefa Klienta</h3>
+                <p class="text-sm text-neutral-400 mb-6">Zaloguj się, aby zarządzać numerem, fakturami, eSIM oraz przeniesieniem numeru (MNP).</p>
+
+                <form id="login-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-neutral-300 mb-1.5">Numer telefonu lub e-mail</label>
+                        <input type="text" required value="500 600 700" placeholder="np. 500 600 700"
+                               class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost transition-colors">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-neutral-300 mb-1.5">Hasło</label>
+                        <input type="password" required value="••••••••" placeholder="••••••••"
+                               class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost transition-colors">
+                    </div>
+                    <button type="submit" class="w-full py-3.5 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-colors mt-2">
+                        Wejdź do panelu (Demo)
+                    </button>
+                </form>
+            </div>
+
+            <!-- Ekran zalogowanego panelu klienta -->
+            <div id="portal-dashboard-view" class="hidden">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pr-8">
+                    <div>
+                        <div class="text-xs text-frost font-medium uppercase tracking-wider">Konto aktywne · 5G Ultra</div>
+                        <h3 class="text-xl font-bold">Witaj, Jan (+48 500 600 700)</h3>
+                    </div>
+                    <button id="portal-logout-btn" type="button" class="text-xs text-neutral-400 hover:text-white inline-flex items-center gap-1 self-start sm:self-auto">
+                        <span class="material-symbols-rounded text-[16px]">logout</span>
+                        Wyloguj
+                    </button>
+                </div>
+
+                <!-- 4 zakładki -->
+                <div class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-black border border-white/10 mb-6">
+                    <button type="button" class="portal-tab active flex-1 px-3 py-2 rounded-xl text-xs font-semibold transition-colors" data-tab="tab-overview">Panel</button>
+                    <button type="button" class="portal-tab flex-1 px-3 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white transition-colors" data-tab="tab-invoices">Faktury</button>
+                    <button type="button" class="portal-tab flex-1 px-3 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white transition-colors" data-tab="tab-esim">eSIM / QR</button>
+                    <button type="button" class="portal-tab flex-1 px-3 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white transition-colors" data-tab="tab-mnp">MNP</button>
+                </div>
+
+                <!-- Zakładka 1: Panel główny -->
+                <div id="tab-overview" class="portal-pane space-y-4">
+                    <div class="p-5 rounded-2xl bg-black border border-white/10">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm font-medium text-neutral-300">Zużycie pakietu 5G (Frost 5G)</span>
+                            <span class="text-sm font-bold text-frost">78.4 / 120 GB</span>
+                        </div>
+                        <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+                            <div class="h-full bg-gradient-to-r from-white to-frost rounded-full" style="width: 65%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs text-neutral-500 mt-2">
+                            <span>Pozostało 41.6 GB</span>
+                            <span>Odnowienie za 9 dni</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <div class="text-xs text-neutral-400">Rozmowy, SMS i MMS</div>
+                            <div class="text-lg font-bold mt-1">Bez limitu</div>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <div class="text-xs text-neutral-400">Roaming UE pozostało</div>
+                            <div class="text-lg font-bold text-frost mt-1">11.2 / 15 GB</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Zakładka 2: Faktury -->
+                <div id="tab-invoices" class="portal-pane hidden space-y-3">
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/10">
+                        <div>
+                            <div class="font-semibold text-sm">Faktura VAT FV/12/2026</div>
+                            <div class="text-xs text-neutral-400">Termin: 14.12.2026 · Opłacona</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-bold text-sm">49,00 zł</span>
+                            <span class="material-symbols-rounded text-frost text-[20px]">download</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between p-4 rounded-2xl bg-black border border-white/10">
+                        <div>
+                            <div class="font-semibold text-sm">Faktura VAT FV/11/2026</div>
+                            <div class="text-xs text-neutral-400">Termin: 14.11.2026 · Opłacona</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-bold text-sm">49,00 zł</span>
+                            <span class="material-symbols-rounded text-frost text-[20px]">download</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Zakładka 3: eSIM / Kod QR SVG -->
+                <div id="tab-esim" class="portal-pane hidden text-center py-2">
+                    <p class="text-sm text-neutral-400 mb-4">Zeskanuj kod QR w ustawieniach telefonu, aby aktywować profil eSIM.</p>
+                    <div class="inline-block p-4 bg-white rounded-2xl mb-4">
+                        <svg viewBox="0 0 120 120" class="w-32 h-32" xmlns="http://www.w3.org/2000/svg" aria-label="Kod QR eSIM">
+                            <rect width="120" height="120" fill="#fff"/>
+                            <rect x="10" y="10" width="32" height="32" fill="#000"/>
+                            <rect x="16" y="16" width="20" height="20" fill="#fff"/>
+                            <rect x="20" y="20" width="12" height="12" fill="#000"/>
+                            <rect x="78" y="10" width="32" height="32" fill="#000"/>
+                            <rect x="84" y="16" width="20" height="20" fill="#fff"/>
+                            <rect x="88" y="20" width="12" height="12" fill="#000"/>
+                            <rect x="10" y="78" width="32" height="32" fill="#000"/>
+                            <rect x="16" y="84" width="20" height="20" fill="#fff"/>
+                            <rect x="20" y="88" width="12" height="12" fill="#000"/>
+                            <rect x="52" y="16" width="8" height="8" fill="#000"/>
+                            <rect x="52" y="34" width="16" height="8" fill="#000"/>
+                            <rect x="18" y="54" width="24" height="8" fill="#000"/>
+                            <rect x="52" y="52" width="16" height="16" fill="#000"/>
+                            <rect x="78" y="52" width="10" height="22" fill="#000"/>
+                            <rect x="96" y="56" width="14" height="10" fill="#000"/>
+                            <rect x="54" y="80" width="16" height="8" fill="#000"/>
+                            <rect x="80" y="82" width="28" height="24" fill="#000"/>
+                            <rect x="88" y="90" width="12" height="8" fill="#fff"/>
+                        </svg>
+                    </div>
+                    <div class="text-xs text-neutral-500">Kod SM-DP+: <span class="text-neutral-300 font-mono">smdp.frostmobile.pl</span></div>
+                </div>
+
+                <!-- Zakładka 4: Przeniesienie numeru (MNP) -->
+                <div id="tab-mnp" class="portal-pane hidden space-y-4">
+                    <p class="text-sm text-neutral-400">Wypełnij wniosek, a przeniesiemy Twój numer bezpłatnie od obecnego operatora.</p>
+                    <form id="mnp-form" class="space-y-3">
+                        <input type="text" required placeholder="Numer do przeniesienia (np. 601 202 303)" class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost">
+                        <select class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost">
+                            <option>Poprzedni operator: Orange</option>
+                            <option>Poprzedni operator: Play</option>
+                            <option>Poprzedni operator: Plus</option>
+                            <option>Poprzedni operator: T-Mobile</option>
+                            <option>Inny operator</option>
+                        </select>
+                        <button type="submit" class="w-full py-3 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-colors">Wyślij wniosek MNP</button>
+                    </form>
+                    <div id="mnp-feedback" class="hidden p-3 rounded-xl bg-frost/10 border border-frost/20 text-frost text-xs text-center"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: ZAMÓWIENIE PLANU -->
+    <div id="order-modal" class="modal hidden fixed inset-0 z-[100] flex items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="order-modal-title">
+        <div class="w-full max-w-md bg-[#0e0e0e] border border-white/15 rounded-3xl p-8 relative shadow-2xl">
+            <button type="button" data-close-modal class="absolute top-5 right-5 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors" aria-label="Zamknij">
+                <span class="material-symbols-rounded text-[22px]">close</span>
+            </button>
+            <div class="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center mb-5">
+                <span class="material-symbols-rounded icon-filled text-[26px]">sim_card</span>
+            </div>
+            <h3 id="order-modal-title" class="text-2xl font-bold mb-1">Podsumowanie wyboru</h3>
+            <p class="text-sm text-neutral-400 mb-5">Podaj dane kontaktowe, aby dokończyć zamówienie online.</p>
+
+            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between mb-6">
+                <div>
+                    <div class="text-xs text-neutral-400">Wybrany plan</div>
+                    <div class="font-bold text-white" id="modal-plan-name">Frost 5G</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-neutral-400">Cena</div>
+                    <div class="font-bold text-frost" id="modal-plan-price">49 zł/mies.</div>
+                </div>
+            </div>
+
+            <form id="order-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-neutral-300 mb-1.5">Adres e-mail (wyślemy tu kod QR eSIM)</label>
+                    <input type="email" required placeholder="jan.kowalski@email.pl"
+                           class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost transition-colors">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-neutral-300 mb-1.5">Rodzaj karty</label>
+                    <select class="w-full px-4 py-3 rounded-xl bg-black border border-white/15 text-white text-sm focus:outline-none focus:border-frost transition-colors">
+                        <option value="esim">eSIM (aktywacja w 3 minuty)</option>
+                        <option value="physical">Tradycyjna karta SIM (kurier 0 zł)</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-full bg-white text-black font-semibold text-sm hover:bg-frost transition-colors mt-2">
+                    Potwierdź zamówienie
+                </button>
+            </form>
+            <div id="order-feedback" class="hidden mt-4 p-3.5 rounded-xl bg-frost/10 border border-frost/20 text-frost text-sm text-center"></div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            /* -----------------------------------------
+               Akordeon FAQ (ARIA + płynne przełączanie)
+            ----------------------------------------- */
+            const faqItems = document.querySelectorAll('#faq-accordion .faq-item');
+            faqItems.forEach(item => {
+                const trigger = item.querySelector('.faq-trigger');
+                if (!trigger) return;
+
+                trigger.addEventListener('click', () => {
+                    const isOpen = item.classList.contains('open');
+
+                    // Zamknij wszystkie pozostałe pytania i zaktualizuj aria-expanded
+                    faqItems.forEach(other => {
+                        other.classList.remove('open');
+                        const otherBtn = other.querySelector('.faq-trigger');
+                        if (otherBtn) otherBtn.setAttribute('aria-expanded', 'false');
+                    });
+
+                    // Jeśli kliknięte pytanie było zamknięte, otwórz je
+                    if (!isOpen) {
+                        item.classList.add('open');
+                        trigger.setAttribute('aria-expanded', 'true');
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>

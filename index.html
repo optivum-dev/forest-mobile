@@ -535,6 +535,7 @@
                 <button type="button" class="admin-subtab px-4 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-admin-pane="admin-invoices">Faktury</button>
                 <button type="button" class="admin-subtab px-4 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-admin-pane="admin-addons">Cennik usług (2G–5G)</button>
                 <button type="button" class="admin-subtab px-4 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-admin-pane="admin-clients">Konta klientów</button>
+                <button type="button" class="admin-subtab px-4 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-admin-pane="admin-footer">Stopka strony</button>
             </div>
 
             <div id="admin-orders" class="admin-pane space-y-4">
@@ -764,6 +765,47 @@
 
                 <div id="admin-clients-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
+
+            <div id="admin-footer" class="admin-pane hidden space-y-6">
+                <form id="admin-footer-form" class="forest-card rounded-3xl p-6 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xl font-bold">Stopka strony</h2>
+                            <p class="text-xs text-neutral-400 mt-1">Zmień rok w stopce oraz treść noty prawnej na wszystkich podstronach serwisu FOREST Mobile.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="admin-footer-current-year-btn" class="px-3.5 py-1.5 rounded-full border border-white/20 text-xs font-semibold hover:bg-white/10">Ustaw bieżący rok</button>
+                            <button type="button" id="admin-footer-reset-btn" class="text-xs text-neutral-400 hover:text-white underline">Przywróć domyślne</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label for="admin-footer-year" class="block text-xs font-medium text-neutral-300 mb-1.5">Rok w stopce</label>
+                            <input type="text" id="admin-footer-year" required maxlength="20" placeholder="np. 2026" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm text-white">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="admin-footer-text" class="block text-xs font-medium text-neutral-300 mb-1.5">Treść stopki (po roku)</label>
+                            <input type="text" id="admin-footer-text" required placeholder="FOREST Mobile. Wszelkie prawa zastrzeżone." class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm text-white">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="admin-footer-extra" class="block text-xs font-medium text-neutral-300 mb-1.5">Dodatkowy dopisek w stopce (opcjonalnie)</label>
+                        <input type="text" id="admin-footer-extra" placeholder="np. Kontakt: 452 826 273" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm text-white">
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-1.5">
+                        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podgląd stopki na stronach</div>
+                        <div id="admin-footer-preview" class="text-xs text-neutral-300">© 2026 FOREST Mobile. Wszelkie prawa zastrzeżone.</div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="submit" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors">Zapisz i opublikuj stopkę</button>
+                    </div>
+                    <div id="admin-footer-feedback" class="hidden text-xs text-neutral-200"></div>
+                </form>
+            </div>
         </div>
     </section>
 
@@ -872,6 +914,7 @@
                     </ul>
                 </div>
             </div>
+            <div class="mt-12 pt-8 border-t border-white/10 text-xs text-neutral-500 text-center sm:text-left">© <span data-footer-year>2026</span> <span data-footer-text>FOREST Mobile. Wszelkie prawa zastrzeżone.</span><span data-footer-extra></span></div>
         </div>
     </footer>
 
@@ -1004,6 +1047,7 @@
         const ADDONS_KEY = 'forest_addons_v1';
         const USSD_KEY = 'forest_ussd_v1';
         const INVOICES_KEY = 'forest_invoices_v1';
+        const FOOTER_KEY = 'forest_footer_v1';
         const BOOTSTRAP_KEY = 'forest_bootstrap_done_v1';
         const ALL_TECHS = ['2G', '3G', '4G LTE', '5G'];
         const TARIFF_CATALOG = [
@@ -1095,6 +1139,14 @@
         let offerData = readJson(OFFERS_KEY, defaultOfferData);
         let addonsData = readJson(ADDONS_KEY, defaultAddons);
         let ussdCodes = readJson(USSD_KEY, defaultUssdCodes);
+        const defaultFooterData = { year: String(new Date().getFullYear() || 2026), text: 'FOREST Mobile. Wszelkie prawa zastrzeżone.', extra: '' };
+        let footerData = (() => {
+            try {
+                const rawLs = localStorage.getItem(FOOTER_KEY);
+                if (rawLs) return { ...defaultFooterData, ...JSON.parse(rawLs) };
+            } catch (_) {}
+            return { ...defaultFooterData, ...readJson(FOOTER_KEY, defaultFooterData) };
+        })();
         let invoicesData = readJson(INVOICES_KEY, []);
         let currentMode = 'postpaid';
         let adminPreviewMode = 'postpaid';
@@ -1533,7 +1585,7 @@
                 const denied = !isAdmin;
                 document.getElementById('admin-access-denied')?.classList.toggle('hidden', !denied);
                 document.getElementById('admin-full-content')?.classList.toggle('hidden', denied);
-                if (!denied) { renderAdminTariffsEditor(); renderAdminUssdEditor(); renderAdminInvoicesEditor(); renderAdminAddonsEditor(); renderAdminClientsList(); loadAdminCollections(); }
+                if (!denied) { renderAdminTariffsEditor(); renderAdminUssdEditor(); renderAdminInvoicesEditor(); renderAdminAddonsEditor(); renderAdminClientsList(); renderAdminFooterEditor(); loadAdminCollections(); }
             }
         }
         window.addEventListener('hashchange', applyRouteView);
@@ -1696,6 +1748,7 @@
             if (pane === 'admin-invoices') renderAdminInvoicesEditor();
             if (pane === 'admin-addons') renderAdminAddonsEditor();
             if (pane === 'admin-clients') renderAdminClientsList();
+            if (pane === 'admin-footer') renderAdminFooterEditor();
         }));
 
         function renderAdminOrdersList() {
@@ -2665,14 +2718,93 @@
             }, 1200);
         });
 
+
+        function applyFooterToDom(data = footerData) {
+            const year = String(data?.year || new Date().getFullYear() || 2026).trim();
+            const text = String(data?.text || defaultFooterData.text).trim();
+            const extra = typeof data?.extra === 'string' ? data.extra.trim() : '';
+            document.querySelectorAll('[data-footer-year]').forEach(el => { el.textContent = year; });
+            document.querySelectorAll('[data-footer-text]').forEach(el => { el.textContent = text; });
+            document.querySelectorAll('[data-footer-extra]').forEach(el => { el.textContent = extra ? ` · ${extra}` : ''; });
+            const preview = document.getElementById('admin-footer-preview');
+            if (preview) preview.textContent = `© ${year} ${text}${extra ? ` · ${extra}` : ''}`;
+        }
+
+        function persistFooterData(data) {
+            footerData = {
+                year: String(data?.year || defaultFooterData.year).trim(),
+                text: String(data?.text || defaultFooterData.text).trim(),
+                extra: typeof data?.extra === 'string' ? data.extra.trim() : ''
+            };
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
+            writeJson(FOOTER_KEY, footerData, 60 * 60 * 24 * 365);
+            applyFooterToDom(footerData);
+        }
+
+        function renderAdminFooterEditor() {
+            const yEl = document.getElementById('admin-footer-year');
+            const tEl = document.getElementById('admin-footer-text');
+            const eEl = document.getElementById('admin-footer-extra');
+            if (yEl) yEl.value = footerData.year || defaultFooterData.year;
+            if (tEl) tEl.value = footerData.text || defaultFooterData.text;
+            if (eEl) eEl.value = footerData.extra || '';
+            applyFooterToDom(footerData);
+        }
+
+        function updateFooterPreviewFromInputs() {
+            const preview = document.getElementById('admin-footer-preview');
+            if (!preview) return;
+            const y = document.getElementById('admin-footer-year')?.value.trim() || defaultFooterData.year;
+            const t = document.getElementById('admin-footer-text')?.value.trim() || defaultFooterData.text;
+            const ex = document.getElementById('admin-footer-extra')?.value.trim() || '';
+            preview.textContent = `© ${y} ${t}${ex ? ` · ${ex}` : ''}`;
+        }
+
+        ['admin-footer-year', 'admin-footer-text', 'admin-footer-extra'].forEach(id => {
+            document.getElementById(id)?.addEventListener('input', updateFooterPreviewFromInputs);
+        });
+
+        document.getElementById('admin-footer-current-year-btn')?.addEventListener('click', () => {
+            const yEl = document.getElementById('admin-footer-year');
+            if (yEl) yEl.value = String(new Date().getFullYear() || 2026);
+            updateFooterPreviewFromInputs();
+        });
+
+        document.getElementById('admin-footer-reset-btn')?.addEventListener('click', async () => {
+            if (!isCurrentUserAdmin()) return;
+            persistFooterData(defaultFooterData);
+            renderAdminFooterEditor();
+            try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
+            const fb = document.getElementById('admin-footer-feedback');
+            if (fb) { fb.textContent = `Przywrócono domyślną stopkę (rok ${footerData.year}).`; fb.classList.remove('hidden'); }
+        });
+
+        document.getElementById('admin-footer-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!isCurrentUserAdmin()) return;
+            const year = document.getElementById('admin-footer-year')?.value.trim() || defaultFooterData.year;
+            const text = document.getElementById('admin-footer-text')?.value.trim() || defaultFooterData.text;
+            const extra = document.getElementById('admin-footer-extra')?.value.trim() || '';
+            persistFooterData({ year, text, extra });
+            try {
+                await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() });
+            } catch (_) {}
+            const fb = document.getElementById('admin-footer-feedback');
+            if (fb) {
+                fb.textContent = `Zapisano i opublikowano stopkę na wszystkich stronach (rok: ${year}).`;
+                fb.classList.remove('hidden');
+            }
+        });
+
         async function syncFromFirestore() {
             try {
-                const [offersSnap, addonsSnap, ussdSnap, invSnap, bootSnap, usersSnap] = await Promise.all([
+                const [offersSnap, addonsSnap, ussdSnap, invSnap, bootSnap, footerSnap, usersSnap] = await Promise.all([
                     getDoc(doc(db, 'forest_config', 'offers')),
                     getDoc(doc(db, 'forest_config', 'addons')),
                     getDoc(doc(db, 'forest_config', 'ussd')),
                     getDoc(doc(db, 'forest_config', 'invoices')),
                     getDoc(doc(db, 'forest_config', 'bootstrap')),
+                    getDoc(doc(db, 'forest_config', 'footer')),
                     getDocs(collection(db, 'forest_users'))
                 ]);
                 if (offersSnap.exists()) { offerData = { ...defaultOfferData, ...offersSnap.data() }; writeJson(OFFERS_KEY, offerData); renderOffers(); renderAdminTariffsEditor(); renderPortal(); }
@@ -2680,11 +2812,13 @@
                 if (ussdSnap.exists() && Array.isArray(ussdSnap.data()?.items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); renderAdminUssdEditor(); renderPortal(); }
                 if (invSnap.exists() && Array.isArray(invSnap.data()?.items)) { invoicesData = invSnap.data().items; writeJson(INVOICES_KEY, invoicesData); renderAdminInvoicesEditor(); renderPortal(); }
                 if (bootSnap.exists() && bootSnap.data()?.completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
+                if (footerSnap.exists()) { persistFooterData(footerSnap.data()); renderAdminFooterEditor(); }
                 if (!usersSnap.empty) { setUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() }))); bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); syncAuthViewMode(); renderPortal(); renderAdminClientsList(); renderAdminInvoicesEditor(); applyRouteView(); }
             } catch (_) {}
         }
 
         initCookieBanner();
+        applyFooterToDom(footerData);
         syncTariffAllowanceRowsVisibility();
         renderOffers();
         renderCart();

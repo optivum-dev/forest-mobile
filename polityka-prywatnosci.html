@@ -143,7 +143,7 @@
                     </ul>
                 </div>
             </div>
-            <div class="mt-12 pt-8 border-t border-white/10 text-xs text-neutral-500 text-center sm:text-left">© 2026 FOREST Mobile. Wszelkie prawa zastrzeżone.</div>
+            <div class="mt-12 pt-8 border-t border-white/10 text-xs text-neutral-500 text-center sm:text-left">© <span data-footer-year>2026</span> <span data-footer-text>FOREST Mobile. Wszelkie prawa zastrzeżone.</span><span data-footer-extra></span></div>
         </div>
     </footer>
 
@@ -156,6 +156,79 @@
             storageBucket: "plan-lekcji-67743.firebasestorage.app",
             messagingSenderId: "574217515245",
             appId: "1:574217515245:web:bbda89c06009cac9d05ce4"
+        });
+    </script>
+
+    <script>
+        (function () {
+            const FOOTER_KEY = 'forest_footer_v1';
+            function readFooterCache() {
+                try {
+                    const ls = localStorage.getItem(FOOTER_KEY);
+                    if (ls) return JSON.parse(ls);
+                } catch (_) {}
+                try {
+                    const prefix = encodeURIComponent(FOOTER_KEY) + '=';
+                    const part = (document.cookie || '').split('; ').find(p => p.startsWith(prefix));
+                    if (part) return JSON.parse(decodeURIComponent(part.slice(prefix.length)));
+                } catch (_) {}
+                return null;
+            }
+            function applyFooterData(data) {
+                const year = String((data && data.year) ? data.year : new Date().getFullYear() || 2026).trim();
+                const text = String((data && data.text) ? data.text : 'FOREST Mobile. Wszelkie prawa zastrzeżone.').trim();
+                const extra = (data && typeof data.extra === 'string') ? data.extra.trim() : null;
+                document.querySelectorAll('[data-footer-year], [data-current-year]').forEach(el => { el.textContent = year; });
+                document.querySelectorAll('[data-footer-text]').forEach(el => { el.textContent = text; });
+                if (extra !== null) {
+                    document.querySelectorAll('[data-footer-extra]').forEach(el => {
+                        el.textContent = extra ? (' · ' + extra) : '';
+                    });
+                }
+            }
+            applyFooterData(readFooterCache());
+            window.addEventListener('storage', function (e) {
+                if (e.key === FOOTER_KEY && e.newValue) {
+                    try { applyFooterData(JSON.parse(e.newValue)); } catch (_) {}
+                }
+            });
+            window.__applyForestFooter = applyFooterData;
+        })();
+    </script>
+
+    <script type="module">
+        import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+        const fbConfig = {
+            apiKey: "AIzaSyA5RzcexWyf6OOZEOAaho3OOJuCo0gYVLE",
+            authDomain: "plan-lekcji-67743.firebaseapp.com",
+            projectId: "plan-lekcji-67743",
+            storageBucket: "plan-lekcji-67743.firebasestorage.app",
+            messagingSenderId: "574217515245",
+            appId: "1:574217515245:web:bbda89c06009cac9d05ce4"
+        };
+        const fbApp = getApps().length ? getApp() : initializeApp(fbConfig);
+        const fbDb = getFirestore(fbApp);
+        const FOOTER_KEY = 'forest_footer_v1';
+        function persistAndApplyFooter(data) {
+            if (!data) return;
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(data)); } catch (_) {}
+            try {
+                const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = `${encodeURIComponent(FOOTER_KEY)}=${encodeURIComponent(JSON.stringify(data))}; Max-Age=${60 * 60 * 24 * 365}; Path=/; SameSite=Lax${secure}`;
+            } catch (_) {}
+            if (typeof window.__applyForestFooter === 'function') {
+                window.__applyForestFooter(data);
+            }
+        }
+        const footerRef = doc(fbDb, 'forest_config', 'footer');
+        onSnapshot(footerRef, (snap) => {
+            if (snap.exists()) persistAndApplyFooter(snap.data());
+        }, async () => {
+            try {
+                const snap = await getDoc(footerRef);
+                if (snap.exists()) persistAndApplyFooter(snap.data());
+            } catch (_) {}
         });
     </script>
 </body>

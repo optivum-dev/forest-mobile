@@ -64,15 +64,14 @@
         </div>
     </header>
 
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
         <div class="text-center max-w-2xl mx-auto mb-12">
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-neutral-200 text-xs font-semibold uppercase tracking-wider mb-4">
                 <span class="material-symbols-rounded text-[16px]">sim_card</span>
                 Brak umowy · Brak zobowiązań
             </div>
             <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4">Oferta Na kartę</h1>
-            <p class="text-neutral-400 text-sm sm:text-base">Przejrzyste pakiety odnawialne co 30 dni — bez umowy i z możliwością zmiany w dowolnym momencie.</p>
-            <div id="prepaid-sync-status" class="mt-3 text-[11px] text-neutral-500">Cennik synchronizowany z panelem administratora</div>
+            <p class="text-neutral-400 text-sm sm:text-base">Przejrzyste pakiety odnawialne co 30 dni — bez umowy i z przejrzystym podziałem na internet, minuty, SMS/MMS oraz roaming UE.</p>
         </div>
 
         <div class="forest-card rounded-3xl overflow-hidden mb-10">
@@ -83,7 +82,8 @@
                             <th class="px-6 py-4 font-semibold">Pakiet</th>
                             <th class="px-6 py-4 font-semibold">Cena (brutto / 30 dni)</th>
                             <th class="px-6 py-4 font-semibold">Internet w Polsce</th>
-                            <th class="px-6 py-4 font-semibold">Rozmowy, SMS, MMS</th>
+                            <th class="px-6 py-4 font-semibold">Minuty</th>
+                            <th class="px-6 py-4 font-semibold">SMS / MMS</th>
                             <th class="px-6 py-4 font-semibold">Roaming UE</th>
                             <th class="px-6 py-4 font-semibold">Karta / Dodatki</th>
                             <th class="px-6 py-4 font-semibold">Umowa</th>
@@ -95,10 +95,6 @@
         </div>
 
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <a href="taryfy.html" class="w-full sm:w-auto px-8 py-3.5 rounded-full bg-white text-black font-semibold text-sm hover:bg-neutral-200 transition-colors inline-flex items-center justify-center gap-2">
-                <span class="material-symbols-rounded text-[20px]">tune</span>
-                Zbuduj własny plan
-            </a>
             <a href="przenies-numer.html" class="w-full sm:w-auto px-8 py-3.5 rounded-full border border-white/20 text-white font-semibold text-sm hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-2">
                 <span class="material-symbols-rounded text-[20px]">swap_horiz</span>
                 Przenieś numer za 0 zł
@@ -145,43 +141,180 @@
         const CART_KEY = 'forest_cart_v1';
 
         const defaults = [
-            { name: 'Forest Start', price: '25', gbHtml: '<strong class="font-semibold">30 GB</strong> (5G)', roam: '6 GB', extras: 'eSIM (3 min) lub SIM' },
-            { name: 'Forest 5G Na kartę', price: '39', gbHtml: '<strong class="font-semibold">100 GB</strong> (5G Ultra)', roam: '12 GB', extras: 'eSIM (3 min) lub SIM', featured: true },
-            { name: 'Forest Max', price: '55', gbHtml: '<strong class="font-semibold">250 GB</strong> (5G Ultra)', roam: '18 GB', extras: 'eSIM (3 min) lub SIM' }
+            {
+                name: 'Forest Start', price: '25', unit: 'zł / 30 dni',
+                gbHtml: '<strong class="font-semibold">30 GB</strong> (5G)', roam: '6 GB w roamingu UE',
+                extras: 'eSIM (3 min) lub SIM', featured: false,
+                allowances: { internet: { mode: 'custom', value: 30, unit: 'GB' }, minutes: { mode: 'custom', value: 400 }, sms: { mode: 'custom', value: 200 } },
+                packageInfo: { minutes: '400 min', sms: '200 szt.', data: '30 GB', roam: '6 GB UE' }
+            },
+            {
+                name: 'Forest 5G Na kartę', price: '39', unit: 'zł / 30 dni',
+                gbHtml: '<strong class="font-semibold">100 GB</strong> (5G Ultra)', roam: '12 GB w roamingu UE',
+                extras: 'eSIM (3 min) lub SIM', featured: true,
+                allowances: { internet: { mode: 'custom', value: 100, unit: 'GB' }, minutes: { mode: 'unlimited', value: null }, sms: { mode: 'unlimited', value: null } },
+                packageInfo: { minutes: 'Bez limitu', sms: 'Bez limitu', data: '100 GB', roam: '12 GB UE' }
+            },
+            {
+                name: 'Forest Max', price: '55', unit: 'zł / 30 dni',
+                gbHtml: '<strong class="font-semibold">250 GB</strong> (5G Ultra)', roam: '18 GB w roamingu UE',
+                extras: 'eSIM (3 min) lub SIM', featured: false,
+                allowances: { internet: { mode: 'custom', value: 250, unit: 'GB' }, minutes: { mode: 'unlimited', value: null }, sms: { mode: 'unlimited', value: null } },
+                packageInfo: { minutes: 'Bez limitu', sms: 'Bez limitu', data: '250 GB', roam: '18 GB UE' }
+            }
         ];
 
-        let plans = defaults;
-        try {
-            const saved = JSON.parse(localStorage.getItem(OFFERS_KEY) || 'null');
-            if (Array.isArray(saved?.prepaid) && saved.prepaid.length) {
-                plans = saved.prepaid.map((p, i) => ({ ...defaults[i % defaults.length], ...p, featured: i === 1 }));
-            }
-        } catch (_) {}
+        function stripHtml(h) {
+            const d = document.createElement('div');
+            d.innerHTML = h || '';
+            return (d.textContent || '').trim();
+        }
 
         function escapeHtml(str) {
             return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
         }
 
+        function parseAllowanceFromPlan(plan, fallbackDefault) {
+            const srcAllow = plan?.allowances || fallbackDefault?.allowances || {};
+            const pkg = plan?.packageInfo || fallbackDefault?.packageInfo || {};
+
+            let internet = srcAllow.internet;
+            if (!internet) {
+                const rawData = String(pkg.data || stripHtml(plan?.gbHtml) || plan?.gb || '').trim();
+                if (/bez limitu/i.test(rawData)) {
+                    internet = { mode: 'unlimited', value: null, unit: 'GB' };
+                } else {
+                    const match = rawData.match(/(\d+(?:[.,]\d+)?)\s*(MB|GB)/i);
+                    internet = {
+                        mode: 'custom',
+                        value: match ? Number(match[1].replace(',', '.')) : 30,
+                        unit: match && match[2].toUpperCase() === 'MB' ? 'MB' : 'GB'
+                    };
+                }
+            }
+
+            let minutes = srcAllow.minutes;
+            if (!minutes) {
+                const rawMin = String(pkg.minutes || '').trim();
+                if (/bez limitu/i.test(rawMin) || !rawMin) {
+                    minutes = { mode: 'unlimited', value: null };
+                } else {
+                    const match = rawMin.match(/(\d+)/);
+                    minutes = { mode: 'custom', value: match ? Number(match[1]) : 400 };
+                }
+            }
+
+            let sms = srcAllow.sms;
+            if (!sms) {
+                const rawSms = String(pkg.sms || '').trim();
+                if (/bez limitu/i.test(rawSms) || !rawSms) {
+                    sms = { mode: 'unlimited', value: null };
+                } else {
+                    const match = rawSms.match(/(\d+)/);
+                    sms = { mode: 'custom', value: match ? Number(match[1]) : 200 };
+                }
+            }
+
+            return {
+                internet: {
+                    mode: internet.mode === 'unlimited' ? 'unlimited' : 'custom',
+                    value: internet.mode === 'unlimited' ? null : Number(internet.value ?? 0),
+                    unit: internet.unit === 'MB' ? 'MB' : 'GB'
+                },
+                minutes: {
+                    mode: minutes.mode === 'custom' ? 'custom' : 'unlimited',
+                    value: minutes.mode === 'custom' ? Number(minutes.value ?? 0) : null
+                },
+                sms: {
+                    mode: sms.mode === 'custom' ? 'custom' : 'unlimited',
+                    value: sms.mode === 'custom' ? Number(sms.value ?? 0) : null
+                }
+            };
+        }
+
+        function formatAllowancesDisplay(allowances) {
+            return {
+                dataText: allowances.internet.mode === 'unlimited' ? 'Bez limitu' : `${allowances.internet.value} ${allowances.internet.unit}`,
+                minutesText: allowances.minutes.mode === 'unlimited' ? 'Bez limitu' : `${allowances.minutes.value} min`,
+                smsText: allowances.sms.mode === 'unlimited' ? 'Bez limitu' : `${allowances.sms.value} szt.`
+            };
+        }
+
+        function readOffersFromStorageOrCookie() {
+            try {
+                const rawLs = localStorage.getItem(OFFERS_KEY);
+                if (rawLs) return JSON.parse(rawLs);
+            } catch (_) {}
+            try {
+                const prefix = `${encodeURIComponent(OFFERS_KEY)}=`;
+                const part = (document.cookie || '').split('; ').find(p => p.startsWith(prefix));
+                if (part) return JSON.parse(decodeURIComponent(part.slice(prefix.length)));
+            } catch (_) {}
+            return null;
+        }
+
+        function writeOffersEverywhere(data) {
+            try { localStorage.setItem(OFFERS_KEY, JSON.stringify(data)); } catch (_) {}
+            try {
+                const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = `${encodeURIComponent(OFFERS_KEY)}=${encodeURIComponent(JSON.stringify(data))}; Max-Age=${60 * 60 * 24 * 30}; Path=/; SameSite=Lax${secure}`;
+            } catch (_) {}
+        }
+
+        function normalizePrepaidPlans(list) {
+            return list.map((p, i) => {
+                const def = defaults[i % defaults.length];
+                const allow = parseAllowanceFromPlan(p, def);
+                const fmt = formatAllowancesDisplay(allow);
+                const roamRaw = String(p?.roam || p?.packageInfo?.roam || def.roam || '—').trim();
+                const roamDisplay = /ue/i.test(roamRaw) || roamRaw === '—' ? roamRaw : `${roamRaw} w roamingu UE`;
+                return {
+                    ...def,
+                    ...p,
+                    featured: Boolean(p?.featured),
+                    allowances: allow,
+                    packageInfo: {
+                        minutes: fmt.minutesText,
+                        sms: fmt.smsText,
+                        data: fmt.dataText,
+                        roam: roamDisplay
+                    },
+                    roam: roamDisplay
+                };
+            });
+        }
+
+        let plans = normalizePrepaidPlans(defaults);
+        const savedOffers = readOffersFromStorageOrCookie();
+        if (Array.isArray(savedOffers?.prepaid) && savedOffers.prepaid.length) {
+            plans = normalizePrepaidPlans(savedOffers.prepaid);
+        }
+
         function renderPlans() {
             const tbody = document.getElementById('prepaid-plans-tbody');
             if (!tbody) return;
-            tbody.innerHTML = plans.map((p, i) => `
-                <tr class="${p.featured ? 'bg-white/[0.04] hover:bg-white/[0.07]' : 'hover:bg-white/[0.03]'} transition-colors">
-                    <td class="px-6 py-5 font-bold text-white whitespace-nowrap">
-                        <span>${escapeHtml(p.name)}</span>
-                        ${p.featured ? '<span class="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-white text-black font-bold uppercase">Polecany</span>' : ''}
-                    </td>
-                    <td class="px-6 py-5 font-bold text-white whitespace-nowrap">${escapeHtml(p.price)} zł</td>
-                    <td class="px-6 py-5 text-white">${p.gbHtml || escapeHtml(p.gb || '')}</td>
-                    <td class="px-6 py-5 text-neutral-300">Bez limitu</td>
-                    <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">${escapeHtml(p.roam || '—')}</td>
-                    <td class="px-6 py-5 text-neutral-400">${escapeHtml(p.extras || 'eSIM (3 min) lub SIM')}</td>
-                    <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">Brak umowy <button type="button" data-prepaid-add="${i}" class="ml-2 px-3 py-1 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Wybieram</button></td>
-                </tr>
-            `).join('');
+            tbody.innerHTML = plans.map((p, i) => {
+                const fmt = formatAllowancesDisplay(p.allowances || parseAllowanceFromPlan(p, defaults[i % defaults.length]));
+                const internetCell = p.gbHtml || `<strong class="font-semibold">${escapeHtml(fmt.dataText)}</strong>`;
+                return `
+                    <tr class="${p.featured ? 'bg-white/[0.04] hover:bg-white/[0.07]' : 'hover:bg-white/[0.03]'} transition-colors">
+                        <td class="px-6 py-5 font-bold text-white whitespace-nowrap">
+                            <span>${escapeHtml(p.name)}</span>
+                            ${p.featured ? '<span class="ml-2 text-[10px] px-2.5 py-0.5 rounded-full bg-white text-black font-bold uppercase">Najczęściej wybierany</span>' : ''}
+                        </td>
+                        <td class="px-6 py-5 font-bold text-white whitespace-nowrap">${escapeHtml(p.price)} ${escapeHtml(p.unit || 'zł / 30 dni')}</td>
+                        <td class="px-6 py-5 text-white">${internetCell}</td>
+                        <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">${escapeHtml(p.packageInfo?.minutes || fmt.minutesText)}</td>
+                        <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">${escapeHtml(p.packageInfo?.sms || fmt.smsText)}</td>
+                        <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">${escapeHtml(p.packageInfo?.roam || p.roam || '—')}</td>
+                        <td class="px-6 py-5 text-neutral-400">${escapeHtml(p.extras || 'eSIM (3 min) lub SIM')}</td>
+                        <td class="px-6 py-5 text-neutral-300 whitespace-nowrap">Brak umowy <button type="button" data-prepaid-add="${i}" class="ml-2 px-3 py-1 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Wybieram</button></td>
+                    </tr>
+                `;
+            }).join('');
 
             tbody.querySelectorAll('[data-prepaid-add]').forEach(btn => btn.addEventListener('click', () => {
-                const p = plans[Number(btn.dataset.prepaidAdd)] || defaults[0];
+                const p = plans[Number(btn.dataset.prepaidAdd)] || plans[0];
                 const cardType = document.getElementById('prepaid-card-type')?.value || 'eSIM';
                 const c = getCart();
                 c.push({ id: `${Date.now()}_pr`, name: p.name, mode: 'Na kartę', price: Number(p.price) || 0, cardType });
@@ -222,11 +355,10 @@
                 const snap = await getDoc(doc(db, 'forest_config', 'offers'));
                 if (snap.exists() && Array.isArray(snap.data()?.prepaid) && snap.data().prepaid.length) {
                     const data = snap.data();
-                    localStorage.setItem(OFFERS_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(OFFERS_KEY) || '{}'), ...data }));
-                    plans = data.prepaid.map((p, i) => ({ ...defaults[i % defaults.length], ...p, featured: i === 1 }));
+                    const prev = readOffersFromStorageOrCookie() || {};
+                    writeOffersEverywhere({ ...prev, ...data });
+                    plans = normalizePrepaidPlans(data.prepaid);
                     renderPlans();
-                    const st = document.getElementById('prepaid-sync-status');
-                    if (st) st.textContent = 'Aktualne ceny z Firestore (panel administratora)';
                 }
             } catch (_) {}
         })();

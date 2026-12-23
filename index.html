@@ -455,6 +455,27 @@
                     <div id="client-ussd-feedback" class="hidden p-3.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white"></div>
                 </form>
 
+                <!-- DOŁADOWANIE NUMERU NA KARTĘ (ZAKŁADKA USSD) -->
+                <form id="client-voucher-form" class="forest-card rounded-3xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-xl font-bold">Doładuj numer na kartę (kod doładowujący)</h3>
+                            <p class="text-xs text-neutral-400 mt-1">Wpisz kod doładowujący dodany przez administratora w bazie USSD, aby zasilić stan konta wybranego numeru na kartę.</p>
+                        </div>
+                        <div class="px-4 py-2 rounded-2xl bg-black border border-white/15 text-xs">
+                            <span class="text-neutral-400">Łączny stan konta (na kartę):</span>
+                            <strong id="client-prepaid-total-balance" class="ml-1.5 text-white font-mono text-sm">0,00 zł</strong>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <select id="client-voucher-phone-select" class="sm:col-span-5 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white"></select>
+                        <input type="text" id="client-voucher-input" required placeholder="Wpisz kod doładowujący (np. *123*4567#)" class="sm:col-span-5 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white font-mono">
+                        <button type="submit" class="sm:col-span-2 px-6 py-3.5 rounded-full bg-white text-black text-sm font-semibold hover:bg-neutral-200 transition-colors">Doładuj</button>
+                    </div>
+                    <div id="client-voucher-feedback" class="hidden p-3.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white"></div>
+                    <div id="client-topup-history" class="space-y-2 pt-2"></div>
+                </form>
+
                 <div class="forest-card rounded-3xl p-6 space-y-3">
                     <h4 class="text-sm font-bold uppercase tracking-wider text-neutral-300">Dostępne kody USSD dla Twojego konta</h4>
                     <div id="client-available-ussd-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
@@ -687,6 +708,38 @@
                 <div class="forest-card rounded-3xl p-6 space-y-3">
                     <h3 class="text-lg font-bold">Aktywne kody USSD w sieci</h3>
                     <div id="admin-ussd-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+
+                <!-- BAZA KODÓW DOŁADOWUJĄCYCH (ADMIN) -->
+                <form id="admin-voucher-form" class="forest-card rounded-3xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 id="admin-voucher-form-title" class="text-xl font-bold">Baza kodów doładowujących (USSD / Doładowania)</h2>
+                            <p class="text-xs text-neutral-400">Uzupełniaj kody doładowujące dla numerów na kartę. Klient użyje ich w zakładce USSD w Panelu Klienta, aby zwiększyć stan konta.</p>
+                        </div>
+                        <button type="button" id="admin-voucher-cancel-edit-btn" class="hidden px-3.5 py-1.5 rounded-full border border-white/20 text-xs hover:bg-white/10">Anuluj edycję</button>
+                    </div>
+                    <input type="hidden" id="voucher-edit-id">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <input type="text" id="voucher-code-input" required placeholder="Kod (np. *123*4567#)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm font-mono">
+                        <input type="number" id="voucher-amount-input" required min="1" step="0.01" placeholder="Kwota (zł, np. 50)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <select id="voucher-audience-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                            <option value="prepaid">Tylko na kartę</option>
+                            <option value="all">Wszyscy klienci</option>
+                        </select>
+                        <select id="voucher-mode-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                            <option value="single">Jednorazowy</option>
+                            <option value="multi">Wielokrotnego użytku</option>
+                        </select>
+                        <input type="text" id="voucher-label-input" placeholder="Opis (np. Doładowanie 50 zł)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                    </div>
+                    <button type="submit" id="admin-voucher-submit-btn" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Zapisz kod doładowujący</button>
+                    <div id="admin-voucher-feedback" class="hidden text-xs text-neutral-200"></div>
+                </form>
+
+                <div class="forest-card rounded-3xl p-6 space-y-3">
+                    <h3 class="text-lg font-bold">Zapisane kody doładowujące</h3>
+                    <div id="admin-voucher-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
                 </div>
             </div>
 
@@ -1046,6 +1099,7 @@
         const OFFERS_KEY = 'forest_offers_v1';
         const ADDONS_KEY = 'forest_addons_v1';
         const USSD_KEY = 'forest_ussd_v1';
+        const VOUCHERS_KEY = 'forest_ussd_vouchers_v1';
         const INVOICES_KEY = 'forest_invoices_v1';
         const FOOTER_KEY = 'forest_footer_v1';
         const BOOTSTRAP_KEY = 'forest_bootstrap_done_v1';
@@ -1139,6 +1193,7 @@
         let offerData = readJson(OFFERS_KEY, defaultOfferData);
         let addonsData = readJson(ADDONS_KEY, defaultAddons);
         let ussdCodes = readJson(USSD_KEY, defaultUssdCodes);
+        let ussdVouchers = readJson(VOUCHERS_KEY, []);
         const defaultFooterData = { year: String(new Date().getFullYear() || 2026), text: 'FOREST Mobile. Wszelkie prawa zastrzeżone.', extra: '' };
         let footerData = (() => {
             try {
@@ -1585,7 +1640,7 @@
                 const denied = !isAdmin;
                 document.getElementById('admin-access-denied')?.classList.toggle('hidden', !denied);
                 document.getElementById('admin-full-content')?.classList.toggle('hidden', denied);
-                if (!denied) { renderAdminTariffsEditor(); renderAdminUssdEditor(); renderAdminInvoicesEditor(); renderAdminAddonsEditor(); renderAdminClientsList(); renderAdminFooterEditor(); loadAdminCollections(); }
+                if (!denied) { renderAdminTariffsEditor(); renderAdminUssdEditor(); renderAdminVouchersEditor(); renderAdminInvoicesEditor(); renderAdminAddonsEditor(); renderAdminClientsList(); renderAdminFooterEditor(); loadAdminCollections(); }
             }
         }
         window.addEventListener('hashchange', applyRouteView);
@@ -2618,6 +2673,26 @@
                 ussdListEl.querySelectorAll('[data-fill-ussd]').forEach(btn => btn.addEventListener('click', () => { const inp = document.getElementById('client-ussd-input'); if (inp) { inp.value = btn.dataset.fillUssd || ''; inp.focus(); } }));
             }
 
+            
+            const prepaidLinesForTopup = lines.filter(l => isPrepaidTariffName(l.tariffName, l.mode));
+            const totalPrepaidBal = prepaidLinesForTopup.reduce((s, l) => s + Number(l.balance || 0), 0);
+            const balEl = document.getElementById('client-prepaid-total-balance');
+            if (balEl) balEl.textContent = formatZl(totalPrepaidBal);
+            const vPhoneSel = document.getElementById('client-voucher-phone-select');
+            if (vPhoneSel) {
+                if (prepaidLinesForTopup.length) {
+                    vPhoneSel.innerHTML = prepaidLinesForTopup.map(l => `<option value="${escapeHtml(normalizePhone(l.phone))}">${escapeHtml(l.phone)} — stan: ${escapeHtml(formatZl(l.balance || 0))}</option>`).join('');
+                    vPhoneSel.disabled = false;
+                } else {
+                    vPhoneSel.innerHTML = '<option value="">Brak numerów na kartę na koncie</option>';
+                    vPhoneSel.disabled = true;
+                }
+            }
+            const histEl = document.getElementById('client-topup-history');
+            if (histEl) {
+                const hist = Array.isArray(user.topupHistory) ? user.topupHistory : [];
+                histEl.innerHTML = hist.length ? `<div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Historia doładowań</div>` + hist.slice(0, 6).map(h => `<div class="p-3 rounded-xl bg-black border border-white/10 flex justify-between text-xs"><span><strong class="text-white">${escapeHtml(h.phone)}</strong> · kod <code class="text-neutral-200">${escapeHtml(h.code)}</code></span><span class="text-emerald-300 font-bold">+${escapeHtml(formatZl(h.amount))}</span></div>`).join('') : '';
+            }
             const invListEl = document.getElementById('client-invoices-list');
             if (invListEl) {
                 const mine = invoicesData.filter(inv => String(inv.clientId) === String(user.id));
@@ -2794,6 +2869,95 @@
                 fb.textContent = `Zapisano i opublikowano stopkę na wszystkich stronach (rok: ${year}).`;
                 fb.classList.remove('hidden');
             }
+        });
+
+                function formatZl(amount) {
+            const num = Number(amount || 0);
+            return `${num.toFixed(2).replace('.', ',')} zł`;
+        }
+        async function saveUssdVouchers() {
+            writeJson(VOUCHERS_KEY, ussdVouchers);
+            try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
+        }
+        function resetVoucherForm() {
+            document.getElementById('admin-voucher-form')?.reset();
+            document.getElementById('voucher-edit-id').value = '';
+            document.getElementById('admin-voucher-form-title').textContent = 'Baza kodów doładowujących (USSD / Doładowania)';
+            document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz kod doładowujący';
+            document.getElementById('admin-voucher-cancel-edit-btn')?.classList.add('hidden');
+        }
+        document.getElementById('admin-voucher-cancel-edit-btn')?.addEventListener('click', resetVoucherForm);
+        function renderAdminVouchersEditor() {
+            const list = document.getElementById('admin-voucher-list');
+            if (!list) return;
+            list.innerHTML = ussdVouchers.length ? ussdVouchers.map((v, idx) => {
+                const usedCount = Array.isArray(v.usedBy) ? v.usedBy.length : 0;
+                const modeLabel = v.mode === 'multi' ? 'Wielokrotny' : `Jednorazowy (${usedCount > 0 ? 'użyty' : 'wolny'})`;
+                return `<div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5"><div class="flex justify-between gap-2"><span class="font-mono font-bold text-white text-sm">${escapeHtml(v.code)}</span><span class="px-2.5 py-0.5 rounded-full bg-white text-black font-bold">${escapeHtml(formatZl(v.amount))}</span></div><div class="text-neutral-300">${escapeHtml(audienceLabel(v.audience))} · ${escapeHtml(modeLabel)}${v.label ? ` · ${escapeHtml(v.label)}` : ''}</div><div class="flex gap-2 pt-2"><button type="button" data-voucher-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button><button type="button" data-voucher-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button></div></div>`;
+            }).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów doładowujących w bazie.</div>';
+            list.querySelectorAll('[data-voucher-edit]').forEach(btn => btn.addEventListener('click', () => {
+                const v = ussdVouchers[Number(btn.dataset.voucherEdit)]; if (!v) return;
+                document.getElementById('voucher-edit-id').value = v.id || '';
+                document.getElementById('voucher-code-input').value = v.code || '';
+                document.getElementById('voucher-amount-input').value = v.amount || '';
+                document.getElementById('voucher-audience-select').value = normalizeAudience(v.audience) === 'all' ? 'all' : 'prepaid';
+                document.getElementById('voucher-mode-select').value = v.mode === 'multi' ? 'multi' : 'single';
+                document.getElementById('voucher-label-input').value = v.label || '';
+                document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz zmiany kodu';
+                document.getElementById('admin-voucher-cancel-edit-btn')?.classList.remove('hidden');
+            }));
+            list.querySelectorAll('[data-voucher-del]').forEach(btn => btn.addEventListener('click', async () => {
+                ussdVouchers.splice(Number(btn.dataset.voucherDel), 1); await saveUssdVouchers(); renderAdminVouchersEditor();
+            }));
+        }
+        document.getElementById('admin-voucher-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault(); if (!isCurrentUserAdmin()) return;
+            const editId = document.getElementById('voucher-edit-id').value.trim();
+            const code = document.getElementById('voucher-code-input').value.trim();
+            const amount = Number(document.getElementById('voucher-amount-input').value || 0);
+            const audience = document.getElementById('voucher-audience-select').value === 'all' ? 'all' : 'prepaid';
+            const mode = document.getElementById('voucher-mode-select').value === 'multi' ? 'multi' : 'single';
+            const label = document.getElementById('voucher-label-input').value.trim() || `Doładowanie ${formatZl(amount)}`;
+            if (!code || !(amount > 0)) return;
+            if (editId) {
+                const idx = ussdVouchers.findIndex(v => String(v.id) === editId);
+                if (idx >= 0) ussdVouchers[idx] = { ...ussdVouchers[idx], code, amount, audience, mode, label };
+            } else {
+                ussdVouchers.push({ id: `vch_${Date.now()}`, code, amount, audience, mode, label, usedBy: [] });
+            }
+            await saveUssdVouchers(); resetVoucherForm(); renderAdminVouchersEditor();
+            const fb = document.getElementById('admin-voucher-feedback'); if (fb) { fb.textContent = `Zapisano kod doładowujący ${code} (${formatZl(amount)}).`; fb.classList.remove('hidden'); }
+        });
+        document.getElementById('client-voucher-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault(); const user = getCurrentUser(); if (!user || user.role === 'ADMIN') return;
+            const fb = document.getElementById('client-voucher-feedback');
+            const targetDigits = normalizePhone(document.getElementById('client-voucher-phone-select')?.value || '');
+            const codeInp = document.getElementById('client-voucher-input');
+            const rawCode = (codeInp?.value || '').trim();
+            const normCode = normalizeUssdCode(rawCode);
+            if (!targetDigits) { if (fb) { fb.textContent = 'Brak numeru na kartę do doładowania.'; fb.classList.remove('hidden'); } return; }
+            const voucher = ussdVouchers.find(v => normalizeUssdCode(v.code) === normCode);
+            if (!voucher) { if (fb) { fb.textContent = `Kod doładowujący ${rawCode} nie istnieje w bazie USSD.`; fb.classList.remove('hidden'); } return; }
+            const usedBy = Array.isArray(voucher.usedBy) ? voucher.usedBy : [];
+            if (voucher.mode !== 'multi' && usedBy.length > 0) { if (fb) { fb.textContent = `Kod ${rawCode} został już wykorzystany.`; fb.classList.remove('hidden'); } return; }
+            const users = getUsers(); const uIdx = users.findIndex(u => String(u.id) === String(user.id)); if (uIdx === -1) return;
+            const rawLines = Array.isArray(users[uIdx].simLines) && users[uIdx].simLines.length ? users[uIdx].simLines : (users[uIdx].assignedNumbers || []).map(num => ({ phone: num, tariffName: users[uIdx].packageName || 'Na kartę — Forest Start', cardType: users[uIdx].cardType || 'eSIM' }));
+            const lines = normalizeSimLines(rawLines, users[uIdx].packageName || 'Na kartę — Forest Start', users[uIdx].cardType || 'eSIM');
+            const lIdx = lines.findIndex(l => normalizePhone(l.phone) === targetDigits); if (lIdx === -1) return;
+            const amount = Number(voucher.amount || 0);
+            lines[lIdx].balance = Number((Number(lines[lIdx].balance || 0) + amount).toFixed(2));
+            users[uIdx].simLines = lines;
+            const hist = Array.isArray(users[uIdx].topupHistory) ? [...users[uIdx].topupHistory] : [];
+            hist.unshift({ code: voucher.code, amount, phone: lines[lIdx].phone, date: new Date().toLocaleString('pl-PL') });
+            users[uIdx].topupHistory = hist;
+            setUsers(users);
+            voucher.usedBy = [...usedBy, { userId: user.id, phone: lines[lIdx].phone, at: new Date().toISOString() }];
+            await saveUssdVouchers();
+            try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist }, { merge: true }); } catch (_) {}
+            if (codeInp) codeInp.value = '';
+            showUssdToast(`Doładowano numer ${lines[lIdx].phone} kwotą ${formatZl(amount)}.`);
+            if (fb) { fb.textContent = `Doładowano numer ${lines[lIdx].phone} kwotą ${formatZl(amount)}. Nowy stan konta: ${formatZl(lines[lIdx].balance)}.`; fb.classList.remove('hidden'); }
+            renderPortal();
         });
 
         async function syncFromFirestore() {

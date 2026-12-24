@@ -1118,11 +1118,34 @@
             const secure = window.location.protocol === 'https:' ? '; Secure' : '';
             document.cookie = `${encodeURIComponent(name)}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
         }
+        const LARGE_STORAGE_KEYS = new Set([
+            'forest_users_v1',
+            'forest_ussd_vouchers_v1',
+            'forest_ussd_v1',
+            'forest_invoices_v1',
+            'forest_offers_v1',
+            'forest_addons_v1'
+        ]);
         function readJson(key, fallback) {
+            if (LARGE_STORAGE_KEYS.has(key)) {
+                try {
+                    const ls = localStorage.getItem(key);
+                    if (ls) return JSON.parse(ls);
+                } catch (_) {}
+            }
             try { const raw = getCookie(key); return raw ? JSON.parse(raw) : fallback; } catch (_) { return fallback; }
         }
         function writeJson(key, val, maxAgeSeconds = 60 * 60 * 24 * 30) {
-            try { setCookie(key, JSON.stringify(val), maxAgeSeconds); } catch (_) {}
+            const str = JSON.stringify(val);
+            if (LARGE_STORAGE_KEYS.has(key)) {
+                try { localStorage.setItem(key, str); } catch (_) {}
+                try {
+                    if (str.length < 3200) setCookie(key, str, maxAgeSeconds);
+                    else deleteCookie(key);
+                } catch (_) {}
+                return;
+            }
+            try { setCookie(key, str, maxAgeSeconds); } catch (_) {}
         }
 
         function normalizeBalance(val) {
@@ -2864,11 +2887,20 @@ Status: ${inv.status}
                     setUsers(users);
 
                     voucher.usedBy = [...usedBy, { userId: user.id, phone: lines[lIdx].phone, at: new Date().toISOString() }];
-                    await saveUssdVouchers();
-                    try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist }, { merge: true }); } catch (_) {}
+                    users[uIdx].localUpdatedAt = Date.now();
+                    setUsers(users);
+                    const vchRes = await saveUssdVouchers();
+                    let dbErrMsg = '';
+                    if (!vchRes.ok) dbErrMsg += ` [Firestore vouchers: ${vchRes.error}]`;
+                    try {
+                        await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist, localUpdatedAt: users[uIdx].localUpdatedAt }, { merge: true });
+                    } catch (err) {
+                        console.error('Błąd zapisu forest_users (doładowanie):', err);
+                        dbErrMsg += ` [Firestore user: ${err?.message || err}]`;
+                    }
 
                     if (codeInput) codeInput.value = '';
-                    const msg = `Rozpoznano doładowanie! Numer ${lines[lIdx].phone} zasilony kwotą +${formatZl(amount)}. Nowy stan konta (widoczny w zakładce Usługi): ${formatZl(newBal)}.`;
+                    const msg = `Rozpoznano doładowanie! Numer ${lines[lIdx].phone} zasilony kwotą +${formatZl(amount)}. Nowy stan konta (widoczny w zakładce Usługi): ${formatZl(newBal)}.` + (dbErrMsg ? ` Uwaga: zapisano lokalnie, ale wystąpił błąd chmury:${dbErrMsg}` : '');
                     showUssdToast(msg);
                     if (fb) fb.textContent = msg;
                     renderPortal();
@@ -3026,7 +3058,13 @@ Status: ${inv.status}
 
         async function saveUssdVouchers() {
             writeJson(VOUCHERS_KEY, ussdVouchers);
-            try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
+            try {
+                await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() });
+                return { ok: true };
+            } catch (err) {
+                console.error('Błąd zapisu forest_config/ussd_vouchers:', err);
+                return { ok: false, error: err?.message || String(err) };
+            }
         }
 
         function resetVoucherForm() {
@@ -3120,7 +3158,16 @@ Status: ${inv.status}
                 ]);
                 if (bootSnap.exists() && bootSnap.data()?.completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
                 if (!usersSnap.empty) {
-                    const remoteUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    const localUsers = getUsers();
+                    const localById = new Map(localUsers.map(u => [String(u.id), u]));
+                    const remoteUsers = usersSnap.docs.map(d => {
+                        const remote = { id: d.id, ...d.data() };
+                        const local = localById.get(String(d.id));
+                        if (local && (Number(local.localUpdatedAt || 0) > Number(remote.localUpdatedAt || 0))) {
+                            return { ...remote, simLines: local.simLines, topupHistory: local.topupHistory, ussdPromotions: local.ussdPromotions, localUpdatedAt: local.localUpdatedAt };
+                        }
+                        return remote;
+                    });
                     setUsers(remoteUsers); if (remoteUsers.length > 0) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
                 }
                 if (offersSnap.exists()) { const d = offersSnap.data(); if (Array.isArray(d?.postpaid) && Array.isArray(d?.prepaid)) { offerData = d; writeJson(OFFERS_KEY, offerData); renderOffers(); } }

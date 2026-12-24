@@ -1,0 +1,25 @@
+{
+  "name": "FOREST Mobile",
+  "short_name": "FOREST Mobile",
+  "description": "Nowoczesny operator mobilny FOREST Mobile — abonament, na kartę, eSIM, numery specjalne i panel klienta.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d0b",
+  "theme_color": "#0f2e1f",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230f2e1f'/%3E%3Cpath d='M96 34 L148 118 L118 118 L142 156 L50 156 L74 118 L44 118 Z' fill='%2334d399'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f2e1f'/%3E%3Cpath d='M256 86 L396 312 L316 312 L380 416 L132 416 L196 312 L116 312 Z' fill='%2334d399'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

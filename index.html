@@ -80,6 +80,26 @@
         @media (min-width: 768px) { .offer-slide { flex: 0 0 calc(50% - 0.75rem); } }
         @media (min-width: 1024px) { .offer-slide { flex: 0 0 calc(33.333% - 1rem); } }
     </style>
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#0f2e1f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FOREST Mobile">
+  <style id="forest-responsive-pwa-css">
+    html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+    @media (max-width: 1024px) {
+      .forest-card { padding: 1.15rem !important; border-radius: 1.25rem !important; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    }
+    @media (max-width: 640px) {
+      h1 { font-size: clamp(1.65rem, 7vw, 2.35rem) !important; line-height: 1.12 !important; }
+      h2 { font-size: clamp(1.3rem, 5.5vw, 1.75rem) !important; }
+      button, .btn, a[role="button"] { min-height: 40px; }
+    }
+  </style>
+
 </head>
 <body class="bg-black text-white font-sans antialiased selection:bg-white selection:text-black">
 
@@ -3557,5 +3577,15 @@ Status: ${inv.status}
             startMessagesRealtimeListener();
         });
     </script>
+    <script src="forest-extensions.js"></script>
+
+<script id="forest-pwa-sw-reg">
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+</script>
+
 </body>
 </html>

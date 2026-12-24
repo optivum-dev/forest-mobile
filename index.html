@@ -336,7 +336,7 @@
                     Panel Klienta
                 </div>
                 <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Strefa Klienta FOREST Mobile</h1>
-                <p id="client-page-subtitle" class="text-sm text-neutral-400 mt-1">Zarządzaj swoimi usługami, kodami USSD, fakturami oraz ustawieniami konta.</p>
+                <p id="client-page-subtitle" class="text-sm text-neutral-400 mt-1">Zarządzaj swoimi usługami, wiadomościami SMS/MMS i RCS, kodami USSD, fakturami oraz ustawieniami konta.</p>
             </div>
             <button type="button" id="client-back-store-btn" class="px-5 py-2.5 rounded-full border border-white/20 text-sm font-semibold hover:bg-white hover:text-black transition-colors inline-flex items-center gap-2 self-start sm:self-auto">
                 <span class="material-symbols-rounded text-[18px]">arrow_back</span>
@@ -418,12 +418,92 @@
 
             <div class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-surfaceElevated border border-white/12">
                 <button type="button" class="portal-tab active px-5 py-2.5 rounded-xl text-xs font-semibold" data-tab="tab-services">Usługi</button>
+                <button type="button" class="portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-tab="tab-messages">SMS/MMS</button>
                 <button type="button" class="portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-tab="tab-ussd">USSD</button>
                 <button type="button" class="portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-tab="tab-invoices">Faktury</button>
                 <button type="button" class="portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white" data-tab="tab-settings">Ustawienia konta</button>
             </div>
 
             <div id="tab-services" class="portal-pane space-y-6"></div>
+
+            <!-- ZAKŁADKA SMS/MMS + CZATY RCS -->
+            <div id="tab-messages" class="portal-pane hidden space-y-4">
+                <div class="forest-card rounded-3xl p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                        <div>
+                            <h3 class="text-xl font-bold text-white">Wiadomości SMS/MMS i Czaty RCS</h3>
+                            <p id="messages-counter-summary" class="text-xs text-neutral-400 mt-0.5">Ładowanie licznika SMS/MMS...</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="messages-live-badge" class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">Czas rzeczywisty</span>
+                            <button type="button" id="open-new-message-btn" title="Nowa wiadomość"
+                                    class="px-4 py-2 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors inline-flex items-center gap-1.5">
+                                <span class="material-symbols-rounded text-[18px]">edit_square</span>
+                                Nowa wiadomość
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[460px]">
+                        <!-- LISTA KONWERSACJI (HISTORIA) -->
+                        <div class="lg:col-span-4 rounded-2xl bg-black border border-white/15 p-3 flex flex-col">
+                            <div class="flex items-center justify-between px-2 py-1.5 mb-2">
+                                <span class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Historia rozmów</span>
+                                <span id="threads-count-badge" class="text-[11px] text-neutral-300 font-mono">0</span>
+                            </div>
+                            <div id="threads-list" class="space-y-1.5 overflow-y-auto max-h-[420px] pr-1"></div>
+                        </div>
+
+                        <!-- OKNO KONWERSACJI -->
+                        <div class="lg:col-span-8 rounded-2xl bg-black border border-white/15 flex flex-col overflow-hidden">
+                            <div class="px-4 py-3.5 border-b border-white/10 bg-[#0c0c0c] flex items-center justify-between gap-3 relative">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span id="active-thread-peer" class="font-bold text-sm text-white truncate">Wybierz konwersację</span>
+                                        <span id="active-thread-rcs-pill" class="hidden px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] font-bold">RCS</span>
+                                    </div>
+                                    <div id="active-thread-meta" class="text-[11px] text-neutral-400 truncate">Kliknij numer na liście lub „Nowa wiadomość”.</div>
+                                </div>
+
+                                <div class="relative shrink-0">
+                                    <button type="button" id="thread-menu-btn" aria-label="Opcje konwersacji"
+                                            class="w-9 h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center text-white disabled:opacity-40" disabled>
+                                        <span class="material-symbols-rounded text-[20px]">more_vert</span>
+                                    </button>
+                                    <div id="thread-menu-dropdown" class="hidden absolute right-0 mt-2 w-72 rounded-2xl bg-[#121212] border border-white/20 shadow-2xl p-4 z-30 space-y-3 text-xs">
+                                        <label class="flex items-center justify-between gap-3 cursor-pointer">
+                                            <div>
+                                                <div class="font-bold text-white">Czaty RCS</div>
+                                                <div class="text-[11px] text-neutral-400">Wiadomości przez internet (bez licznika SMS)</div>
+                                            </div>
+                                            <input type="checkbox" id="thread-rcs-toggle" class="accent-white w-4 h-4">
+                                        </label>
+                                        <div class="space-y-1 pt-2 border-t border-white/10">
+                                            <label for="thread-rcs-sender-select" class="block text-[11px] text-neutral-300 font-semibold">Numer do czatów RCS (zużycie GB/MB)</label>
+                                            <select id="thread-rcs-sender-select" class="w-full px-3 py-2 rounded-xl bg-black border border-white/15 text-xs text-white"></select>
+                                        </div>
+                                        <div id="thread-rcs-feedback" class="text-[11px] text-emerald-300 hidden"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="thread-messages-list" class="flex-1 p-4 space-y-2.5 overflow-y-auto max-h-[340px]">
+                                <div class="text-xs text-neutral-500 text-center py-12">Brak wybranej rozmowy.</div>
+                            </div>
+
+                            <form id="thread-reply-form" class="p-3 border-t border-white/10 bg-[#0c0c0c] flex items-center gap-2">
+                                <input type="text" id="thread-reply-input" placeholder="Napisz wiadomość..." disabled
+                                       class="flex-1 px-4 py-2.5 rounded-xl bg-black border border-white/15 text-sm text-white disabled:opacity-50">
+                                <button type="submit" id="thread-reply-submit" disabled
+                                        class="px-5 py-2.5 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200 disabled:opacity-40 inline-flex items-center gap-1.5">
+                                    <span class="material-symbols-rounded text-[18px]">send</span>
+                                    Wyślij
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <!-- JEDNO WSPÓLNE POLE USSD + DOŁADOWANIA -->
             <div id="tab-ussd" class="portal-pane hidden space-y-6">
@@ -494,6 +574,42 @@
             </div>
         </div>
     </section>
+
+    <!-- MODAL: NOWA WIADOMOŚĆ SMS/MMS / RCS -->
+    <div id="new-message-modal" class="modal hidden fixed inset-0 z-[129] flex items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true">
+        <div class="w-full max-w-lg bg-[#0e0e0e] border border-white/15 rounded-3xl p-6 sm:p-7 relative shadow-2xl space-y-4">
+            <button type="button" data-close-modal class="absolute top-5 right-5 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10">
+                <span class="material-symbols-rounded">close</span>
+            </button>
+            <div>
+                <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">FOREST Mobile · Wiadomości</div>
+                <h3 class="text-xl font-bold text-white mt-0.5">Nowa wiadomość</h3>
+            </div>
+            <form id="new-message-form" class="space-y-3.5 text-xs">
+                <div>
+                    <label class="block text-neutral-300 mb-1 font-semibold">Twój numer (nadawca)</label>
+                    <select id="new-msg-sender" required class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-neutral-300 mb-1 font-semibold">Numer odbiorcy w sieci FOREST Mobile</label>
+                    <input type="tel" id="new-msg-recipient" required placeholder="np. 500 600 700" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+                </div>
+                <div class="flex items-center justify-between p-3 rounded-xl bg-black border border-white/15">
+                    <div>
+                        <div class="font-bold text-white">Wyślij jako Czat RCS</div>
+                        <div class="text-[11px] text-neutral-400">Zużywa internet (GB/MB) z wybranego numeru zamiast licznika SMS/MMS</div>
+                    </div>
+                    <input type="checkbox" id="new-msg-rcs" class="accent-white w-4 h-4">
+                </div>
+                <div>
+                    <label class="block text-neutral-300 mb-1 font-semibold">Treść wiadomości</label>
+                    <textarea id="new-msg-text" rows="3" required placeholder="Wpisz treść SMS/MMS lub RCS..." class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white"></textarea>
+                </div>
+                <div id="new-msg-feedback" class="hidden text-emerald-300"></div>
+                <button type="submit" class="w-full py-3 rounded-full bg-white text-black font-semibold hover:bg-neutral-200">Wyślij wiadomość</button>
+            </form>
+        </div>
+    </div>
 
     <!-- PEŁNA STRONA PANELU ADMINISTRATORA (#panel-administratora) -->
     <section id="panel-administratora" class="hidden relative z-10 min-h-[75vh] py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -601,7 +717,6 @@
                         <input type="text" id="admin-tariff-roam" required placeholder="Roaming UE (np. 20 GB w roamingu UE)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                     </div>
 
-                    <!-- SZCZEGÓŁOWE LIMITY TARYFY -->
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                         <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-2.5">
                             <div class="text-xs font-bold uppercase tracking-wider text-neutral-300">Internet w taryfie</div>
@@ -697,7 +812,6 @@
                     <div id="admin-ussd-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
                 </div>
 
-                <!-- BAZA KODÓW DOŁADOWUJĄCYCH (ADMIN) -->
                 <form id="admin-voucher-form" class="forest-card rounded-3xl p-6 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -709,7 +823,7 @@
                     <input type="hidden" id="voucher-edit-id">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                         <input type="text" id="voucher-code-input" required placeholder="Kod (np. *123*4567#)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm font-mono">
-                        <input type="number" id="voucher-amount-input" required min="0.01" step="0.01" placeholder="Kwota (zł, np. 50)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <input type="number" id="voucher-amount-input" required min="0" step="0.01" placeholder="Kwota (zł, np. 50)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                         <select id="voucher-audience-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                             <option value="prepaid">Tylko na kartę</option>
                             <option value="all">Wszyscy klienci</option>
@@ -719,6 +833,11 @@
                             <option value="multi">Wielokrotnego użytku</option>
                         </select>
                         <input type="text" id="voucher-label-input" placeholder="Opis (np. Doładowanie 50 zł)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <input type="number" id="voucher-bonus-gb" min="0" step="any" placeholder="Bonus GB (np. 20)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <input type="number" id="voucher-bonus-min" min="0" step="1" placeholder="Bonus minuty (np. 200)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <input type="number" id="voucher-bonus-sms" min="0" step="1" placeholder="Bonus SMS/MMS szt. (np. 100)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                     </div>
                     <button type="submit" id="admin-voucher-submit-btn" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Zapisz kod doładowujący</button>
                     <div id="admin-voucher-feedback" class="hidden text-xs text-neutral-200"></div>
@@ -918,6 +1037,25 @@
         </div>
     </div>
 
+    <!-- MODAL: WYŁĄCZENIE USŁUG BEZ LIMITU (NA KARTĘ) -->
+    <div id="unlimited-optout-modal" class="modal hidden fixed inset-0 z-[128] flex items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true">
+        <div class="w-full max-w-lg bg-[#0e0e0e] border border-white/15 rounded-3xl p-6 sm:p-8 relative shadow-2xl space-y-5">
+            <button type="button" data-close-modal class="absolute top-5 right-5 p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10">
+                <span class="material-symbols-rounded">close</span>
+            </button>
+            <div>
+                <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Oferta na kartę · Usługi bez limitu</div>
+                <h3 class="text-xl font-bold text-white mt-0.5">Wyłącz wybrane usługi bez limitu</h3>
+                <p id="optout-phone-subtitle" class="text-xs text-neutral-400 mt-1">Jeśli wyłączysz usługę bez limitu, doładowania kodem będą mogły uzupełniać ten zasób (GB, minuty lub SMS/MMS).</p>
+            </div>
+            <div id="optout-toggles-body" class="space-y-3 text-xs"></div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" data-close-modal class="px-4 py-2.5 rounded-full border border-white/20 text-xs font-semibold hover:bg-white/10">Anuluj</button>
+                <button type="button" id="optout-save-btn" class="px-6 py-2.5 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Zapisz ustawienia</button>
+            </div>
+        </div>
+    </div>
+
     <!-- STOPKA -->
     <footer class="relative z-10 border-t border-white/10 bg-black/90 backdrop-blur-xl mt-12">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
@@ -1064,7 +1202,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-        import { getFirestore, collection, addDoc, getDocs, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, getDoc, setDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyA5RzcexWyf6OOZEOAaho3OOJuCo0gYVLE",
@@ -1090,6 +1228,8 @@
         const INVOICES_KEY = 'forest_invoices_v1';
         const FOOTER_KEY = 'forest_footer_v1';
         const BOOTSTRAP_KEY = 'forest_bootstrap_done_v1';
+        const MESSAGES_KEY = 'forest_messages_v1';
+        const RCS_PREFS_KEY = 'forest_rcs_prefs_v1';
         const ALL_TECHS = ['2G', '3G', '4G LTE', '5G'];
         const TARIFF_CATALOG = [
             { value: 'Abonament — Forest Mini', label: 'Abonament — Forest Mini', mode: 'postpaid', name: 'Forest Mini' },
@@ -1124,7 +1264,9 @@
             'forest_ussd_v1',
             'forest_invoices_v1',
             'forest_offers_v1',
-            'forest_addons_v1'
+            'forest_addons_v1',
+            'forest_messages_v1',
+            'forest_rcs_prefs_v1'
         ]);
         function readJson(key, fallback) {
             if (LARGE_STORAGE_KEYS.has(key)) {
@@ -1222,6 +1364,10 @@
             return { ...defaultFooterData, ...readJson(FOOTER_KEY, defaultFooterData) };
         })();
         let invoicesData = readJson(INVOICES_KEY, []);
+        let messagesCache = readJson(MESSAGES_KEY, []);
+        let rcsPrefs = readJson(RCS_PREFS_KEY, {});
+        let activeThreadPeer = '';
+        let messagesUnsubscribe = null;
         let currentMode = 'postpaid';
         let adminPreviewMode = 'postpaid';
         let bootstrapDone = getCookie(BOOTSTRAP_KEY) === '1';
@@ -1445,16 +1591,52 @@
                 const rawTariff = (typeof item === 'object' && item?.tariffName) ? item.tariffName : fallbackTariff;
                 const rawMode = (typeof item === 'object' && item?.mode) ? item.mode : '';
                 const entry = resolveCatalogEntry(rawTariff, rawMode);
+                const rawDisabled = (typeof item === 'object' && item?.disabledUnlimited) ? item.disabledUnlimited : {};
+                const rawBonuses = (typeof item === 'object' && item?.topupBonuses) ? item.topupBonuses : {};
+                const rawUsage = (typeof item === 'object' && item?.usage) ? item.usage : {};
                 result.push({
                     phone: String(phoneRaw || '').trim(),
                     tariffName: entry.value,
                     cardType: (typeof item === 'object' && item?.cardType) ? item.cardType : fallbackCardType,
                     mode: entry.mode,
                     puk: existingPuk || generatePukCode(),
-                    balance: (typeof item === 'object' && item?.balance !== undefined && item?.balance !== null) ? normalizeBalance(item.balance) : 0
+                    balance: (typeof item === 'object' && item?.balance !== undefined && item?.balance !== null) ? normalizeBalance(item.balance) : 0,
+                    disabledUnlimited: {
+                        internet: Boolean(rawDisabled.internet),
+                        minutes: Boolean(rawDisabled.minutes),
+                        sms: Boolean(rawDisabled.sms)
+                    },
+                    topupBonuses: {
+                        gb: Number(rawBonuses.gb || 0) || 0,
+                        minutes: Number(rawBonuses.minutes || 0) || 0,
+                        sms: Number(rawBonuses.sms || 0) || 0
+                    },
+                    usage: {
+                        smsSent: Number(rawUsage.smsSent || 0) || 0,
+                        rcsDataMb: Number(rawUsage.rcsDataMb || 0) || 0
+                    }
                 });
             }
             return result;
+        }
+
+        function getEffectiveSmsRemaining(line, pricing) {
+            const allow = pricing?.allowances || {};
+            const dis = line?.disabledUnlimited || {};
+            const bon = line?.topupBonuses || {};
+            const sent = Number(line?.usage?.smsSent || 0);
+            const bonusSms = Number(bon.sms || 0);
+            const isUnlimited = allow.sms?.mode === 'unlimited' && !dis.sms;
+            if (isUnlimited) return { unlimited: true, remaining: null, sent };
+            const base = allow.sms?.mode === 'custom' ? Number(allow.sms.value || 0) : 0;
+            return { unlimited: false, remaining: Math.max(0, base + bonusSms - sent), sent };
+        }
+
+        function getUserLines(user) {
+            const rawLines = Array.isArray(user?.simLines) && user.simLines.length
+                ? user.simLines
+                : (user?.assignedNumbers || []).map(num => ({ phone: num, tariffName: user.packageName || 'Abonament — Forest 5G', cardType: user.cardType || 'eSIM' }));
+            return normalizeSimLines(rawLines, user?.packageName || 'Abonament — Forest 5G', user?.cardType || 'eSIM');
         }
 
         function parseSimLinesInput(rawInput, fallbackTariff, fallbackCardType) {
@@ -1514,18 +1696,22 @@
         }
 
         function collectClientSimLinesFromForm(fallbackTariff = 'Abonament — Forest 5G', fallbackCardType = 'eSIM', existingLines = []) {
-            const existingMap = new Map((existingLines || []).map(l => [normalizePhone(l.phone), normalizeBalance(l.balance || 0)]));
+            const existingMap = new Map((existingLines || []).map(l => [normalizePhone(l.phone), l]));
             const rows = Array.from(document.querySelectorAll('#client-sim-rows .client-sim-row'));
             const fromRows = rows.map(row => {
                 const phone = row.querySelector('.sim-row-phone')?.value.trim() || '';
                 const digits = normalizePhone(phone);
-                const rowBal = row.dataset.rowBalance !== undefined ? normalizeBalance(row.dataset.rowBalance) : (existingMap.get(digits) || 0);
+                const prev = existingMap.get(digits);
+                const rowBal = row.dataset.rowBalance !== undefined ? normalizeBalance(row.dataset.rowBalance) : (prev?.balance || 0);
                 return {
                     tariffName: row.querySelector('.sim-row-tariff')?.value || fallbackTariff,
                     cardType: row.querySelector('.sim-row-card')?.value || fallbackCardType,
                     phone,
                     puk: (row.querySelector('.sim-row-puk')?.value || '').replace(/\D+/g, '') || generatePukCode(),
-                    balance: existingMap.has(digits) ? existingMap.get(digits) : rowBal
+                    balance: prev ? prev.balance : rowBal,
+                    usage: prev?.usage || { smsSent: 0, rcsDataMb: 0 },
+                    topupBonuses: prev?.topupBonuses || { gb: 0, minutes: 0, sms: 0 },
+                    disabledUnlimited: prev?.disabledUnlimited || { internet: false, minutes: false, sms: false }
                 };
             }).filter(r => normalizePhone(r.phone));
 
@@ -1557,6 +1743,329 @@
         function setSession(s, remember = true) { writeJson(SESSION_KEY, s, remember ? 60 * 60 * 24 * 30 : null); setCookie(REMEMBER_KEY, remember ? '1' : '0', remember ? 60 * 60 * 24 * 30 : null); }
         function getCurrentUser() { const s = getSession(); return s ? getUsers().find(u => String(u.id) === String(s.userId)) || null : null; }
         function isCurrentUserAdmin() { const u = getCurrentUser(); return Boolean(u && u.role === 'ADMIN'); }
+
+        // === WIADOMOŚCI SMS/MMS & CZATY RCS ===
+        function saveMessagesLocal() { writeJson(MESSAGES_KEY, messagesCache); }
+        function saveRcsPrefs() { writeJson(RCS_PREFS_KEY, rcsPrefs); }
+
+        function startMessagesRealtimeListener() {
+            if (messagesUnsubscribe) { messagesUnsubscribe(); messagesUnsubscribe = null; }
+            const user = getCurrentUser();
+            if (!user || user.role === 'ADMIN') return;
+            try {
+                const q = query(collection(db, 'forest_messages'), orderBy('createdAtMs', 'asc'));
+                messagesUnsubscribe = onSnapshot(q, (snap) => {
+                    const cloudMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    const localOnly = messagesCache.filter(m => !cloudMsgs.some(c => String(c.id) === String(m.id)));
+                    messagesCache = [...cloudMsgs, ...localOnly].sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+                    saveMessagesLocal();
+                    if (document.getElementById('tab-messages') && !document.getElementById('tab-messages').classList.contains('hidden')) {
+                        renderMessagesTab();
+                    }
+                }, () => {});
+            } catch (_) {}
+        }
+
+        function getThreadsForUser(user, lines) {
+            const myPhones = new Set(lines.map(l => normalizePhone(l.phone)).filter(Boolean));
+            const threadMap = new Map();
+            for (const msg of messagesCache) {
+                const fromD = normalizePhone(msg.fromPhone);
+                const toD = normalizePhone(msg.toPhone);
+                const isMine = myPhones.has(fromD) || myPhones.has(toD);
+                if (!isMine) continue;
+                const peerDigits = myPhones.has(fromD) ? toD : fromD;
+                if (!peerDigits) continue;
+                const existing = threadMap.get(peerDigits);
+                const ts = Number(msg.createdAtMs || 0);
+                if (!existing || ts >= existing.lastTs) {
+                    const pref = rcsPrefs[peerDigits] || {};
+                    threadMap.set(peerDigits, {
+                        peerDigits,
+                        peerDisplay: myPhones.has(fromD) ? (msg.toPhone || peerDigits) : (msg.fromPhone || peerDigits),
+                        lastText: msg.text || '',
+                        lastTs: ts,
+                        rcsEnabled: pref.rcsEnabled !== undefined ? Boolean(pref.rcsEnabled) : Boolean(msg.isRcs),
+                        rcsSenderDigits: pref.rcsSenderDigits || (myPhones.has(fromD) ? fromD : (lines[0] ? normalizePhone(lines[0].phone) : ''))
+                    });
+                }
+            }
+            for (const [peerDigits, pref] of Object.entries(rcsPrefs || {})) {
+                if (!threadMap.has(peerDigits) && pref && pref.known) {
+                    threadMap.set(peerDigits, {
+                        peerDigits,
+                        peerDisplay: pref.peerDisplay || peerDigits,
+                        lastText: 'Brak wiadomości',
+                        lastTs: 0,
+                        rcsEnabled: Boolean(pref.rcsEnabled),
+                        rcsSenderDigits: pref.rcsSenderDigits || (lines[0] ? normalizePhone(lines[0].phone) : '')
+                    });
+                }
+            }
+            return Array.from(threadMap.values()).sort((a, b) => b.lastTs - a.lastTs);
+        }
+
+        function renderMessagesTab() {
+            const user = getCurrentUser();
+            if (!user || user.role === 'ADMIN') return;
+            const lines = getUserLines(user);
+            const threads = getThreadsForUser(user, lines);
+
+            const summaryEl = document.getElementById('messages-counter-summary');
+            if (summaryEl) {
+                const parts = lines.map(l => {
+                    const pricing = findTariffPricing(l.tariffName, l.mode);
+                    const smsInfo = getEffectiveSmsRemaining(l, pricing);
+                    const rcsMb = Number(l.usage?.rcsDataMb || 0);
+                    const smsTxt = smsInfo.unlimited ? 'SMS/MMS: bez limitu' : `SMS/MMS: ${smsInfo.remaining} szt.`;
+                    return `${l.phone} (${smsTxt}, RCS: ${rcsMb.toFixed(1)} MB)`;
+                });
+                summaryEl.textContent = parts.length ? parts.join(' · ') : 'Brak przypisanych numerów.';
+            }
+
+            const countBadge = document.getElementById('threads-count-badge');
+            if (countBadge) countBadge.textContent = String(threads.length);
+
+            const threadsList = document.getElementById('threads-list');
+            if (threadsList) {
+                if (!threads.length) {
+                    threadsList.innerHTML = '<div class="text-xs text-neutral-500 p-4 text-center">Brak historii wiadomości. Kliknij „Nowa wiadomość”.</div>';
+                } else {
+                    threadsList.innerHTML = threads.map(t => {
+                        const active = activeThreadPeer === t.peerDigits;
+                        return `
+                            <button type="button" data-thread-peer="${escapeHtml(t.peerDigits)}"
+                                    class="w-full text-left p-3 rounded-xl border transition-colors ${active ? 'bg-white text-black border-white' : 'bg-[#0e0e0e] text-white border-white/10 hover:border-white/30'}">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-bold text-xs truncate">${escapeHtml(t.peerDisplay)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${active ? 'bg-black text-white' : (t.rcsEnabled ? 'bg-sky-500/20 text-sky-300' : 'bg-white/10 text-neutral-300')}">${t.rcsEnabled ? 'RCS' : 'SMS'}</span>
+                                </div>
+                                <div class="text-[11px] truncate mt-1 ${active ? 'text-neutral-700' : 'text-neutral-400'}">${escapeHtml(t.lastText || '')}</div>
+                            </button>
+                        `;
+                    }).join('');
+                    threadsList.querySelectorAll('[data-thread-peer]').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            activeThreadPeer = btn.dataset.threadPeer || '';
+                            renderMessagesTab();
+                        });
+                    });
+                }
+            }
+
+            const currentThread = threads.find(t => t.peerDigits === activeThreadPeer) || null;
+            const peerEl = document.getElementById('active-thread-peer');
+            const metaEl = document.getElementById('active-thread-meta');
+            const pillEl = document.getElementById('active-thread-rcs-pill');
+            const menuBtn = document.getElementById('thread-menu-btn');
+            const rcsToggle = document.getElementById('thread-rcs-toggle');
+            const rcsSenderSel = document.getElementById('thread-rcs-sender-select');
+            const replyInput = document.getElementById('thread-reply-input');
+            const replySubmit = document.getElementById('thread-reply-submit');
+            const msgsBox = document.getElementById('thread-messages-list');
+
+            if (!currentThread) {
+                if (peerEl) peerEl.textContent = 'Wybierz konwersację';
+                if (metaEl) metaEl.textContent = 'Kliknij numer na liście lub „Nowa wiadomość”.';
+                pillEl?.classList.add('hidden');
+                if (menuBtn) menuBtn.disabled = true;
+                if (replyInput) replyInput.disabled = true;
+                if (replySubmit) replySubmit.disabled = true;
+                if (msgsBox) msgsBox.innerHTML = '<div class="text-xs text-neutral-500 text-center py-12">Brak wybranej rozmowy.</div>';
+                return;
+            }
+
+            if (menuBtn) menuBtn.disabled = false;
+            if (replyInput) replyInput.disabled = false;
+            if (replySubmit) replySubmit.disabled = false;
+            if (peerEl) peerEl.textContent = currentThread.peerDisplay;
+            pillEl?.classList.toggle('hidden', !currentThread.rcsEnabled);
+
+            const senderLine = lines.find(l => normalizePhone(l.phone) === currentThread.rcsSenderDigits) || lines[0];
+            if (metaEl) metaEl.textContent = currentThread.rcsEnabled
+                ? `Czat RCS · internet z numeru ${senderLine ? senderLine.phone : '—'}`
+                : `SMS/MMS · numer ${senderLine ? senderLine.phone : '—'}`;
+
+            if (rcsToggle) rcsToggle.checked = Boolean(currentThread.rcsEnabled);
+            if (rcsSenderSel) {
+                rcsSenderSel.innerHTML = lines.map(l => {
+                    const d = normalizePhone(l.phone);
+                    return `<option value="${escapeHtml(d)}" ${d === currentThread.rcsSenderDigits ? 'selected' : ''}>${escapeHtml(l.phone)} (${escapeHtml(l.tariffName)})</option>`;
+                }).join('');
+            }
+
+            const myPhones = new Set(lines.map(l => normalizePhone(l.phone)).filter(Boolean));
+            const threadMsgs = messagesCache.filter(m => {
+                const f = normalizePhone(m.fromPhone);
+                const t = normalizePhone(m.toPhone);
+                return (myPhones.has(f) && t === currentThread.peerDigits) || (myPhones.has(t) && f === currentThread.peerDigits);
+            });
+
+            if (msgsBox) {
+                msgsBox.innerHTML = threadMsgs.length ? threadMsgs.map(m => {
+                    const outgoing = myPhones.has(normalizePhone(m.fromPhone));
+                    return `
+                        <div class="flex ${outgoing ? 'justify-end' : 'justify-start'}">
+                            <div class="max-w-[78%] rounded-2xl px-4 py-2.5 text-xs ${outgoing ? 'bg-white text-black' : 'bg-[#141414] text-white border border-white/15'}">
+                                <div class="whitespace-pre-wrap break-words">${escapeHtml(m.text || '')}</div>
+                                <div class="text-[10px] mt-1 flex items-center gap-1.5 ${outgoing ? 'text-neutral-600' : 'text-neutral-400'}">
+                                    <span>${m.isRcs ? 'RCS' : 'SMS/MMS'}</span>
+                                    <span>·</span>
+                                    <span>${escapeHtml(formatOrderDate(m.createdAtMs || m.createdAt))}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('') : '<div class="text-xs text-neutral-500 text-center py-8">Brak wiadomości w tej rozmowie.</div>';
+                msgsBox.scrollTop = msgsBox.scrollHeight;
+            }
+        }
+
+        async function sendMessageCore({ senderDigits, recipientRaw, text, isRcs }) {
+            const user = getCurrentUser();
+            if (!user || user.role === 'ADMIN') return { ok: false, msg: 'Zaloguj się na konto klienta.' };
+            const recipientDigits = normalizePhone(recipientRaw);
+            if (!recipientDigits) return { ok: false, msg: 'Podaj poprawny numer odbiorcy.' };
+            const cleanText = String(text || '').trim();
+            if (!cleanText) return { ok: false, msg: 'Wpisz treść wiadomości.' };
+
+            const users = getUsers();
+            const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+            if (uIdx === -1) return { ok: false, msg: 'Nie znaleziono konta.' };
+
+            const lines = getUserLines(users[uIdx]);
+            const lIdx = lines.findIndex(l => normalizePhone(l.phone) === senderDigits);
+            if (lIdx === -1) return { ok: false, msg: 'Wybierz numer nadawcy z konta.' };
+
+            const senderLine = lines[lIdx];
+            const pricing = findTariffPricing(senderLine.tariffName, senderLine.mode);
+
+            if (!isRcs) {
+                const smsInfo = getEffectiveSmsRemaining(senderLine, pricing);
+                if (!smsInfo.unlimited && smsInfo.remaining <= 0) {
+                    return { ok: false, msg: `Brak dostępnych SMS/MMS na numerze ${senderLine.phone}. Włącz Czaty RCS lub doładuj pakiet.` };
+                }
+                senderLine.usage = {
+                    ...(senderLine.usage || { smsSent: 0, rcsDataMb: 0 }),
+                    smsSent: Number(senderLine.usage?.smsSent || 0) + 1
+                };
+            } else {
+                const rcsMbCost = Math.max(0.2, Math.round((cleanText.length / 160) * 0.5 * 10) / 10);
+                senderLine.usage = {
+                    ...(senderLine.usage || { smsSent: 0, rcsDataMb: 0 }),
+                    rcsDataMb: Math.round((Number(senderLine.usage?.rcsDataMb || 0) + rcsMbCost) * 10) / 10
+                };
+            }
+
+            lines[lIdx] = senderLine;
+            users[uIdx].simLines = lines;
+            setUsers(users);
+            try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines }, { merge: true }); } catch (_) {}
+
+            rcsPrefs[recipientDigits] = {
+                known: true,
+                peerDisplay: recipientRaw.trim() || recipientDigits,
+                rcsEnabled: Boolean(isRcs),
+                rcsSenderDigits: senderDigits
+            };
+            saveRcsPrefs();
+            activeThreadPeer = recipientDigits;
+
+            const msgRecord = {
+                id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                fromPhone: senderLine.phone,
+                toPhone: recipientRaw.trim() || recipientDigits,
+                text: cleanText,
+                isRcs: Boolean(isRcs),
+                createdAtMs: Date.now()
+            };
+            messagesCache.push(msgRecord);
+            saveMessagesLocal();
+            try {
+                await setDoc(doc(db, 'forest_messages', msgRecord.id), { ...msgRecord, createdAt: serverTimestamp() });
+            } catch (_) {}
+
+            renderPortal();
+            renderMessagesTab();
+            return { ok: true, msg: isRcs ? `Wysłano czat RCS (internet z ${senderLine.phone}).` : `Wysłano SMS/MMS z ${senderLine.phone}.` };
+        }
+
+        document.getElementById('thread-menu-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('thread-menu-dropdown')?.classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+            const drop = document.getElementById('thread-menu-dropdown');
+            const btn = document.getElementById('thread-menu-btn');
+            if (drop && !drop.classList.contains('hidden') && !drop.contains(e.target) && !btn?.contains(e.target)) {
+                drop.classList.add('hidden');
+            }
+        });
+
+        function syncThreadRcsPrefs() {
+            if (!activeThreadPeer) return;
+            const rcsEnabled = Boolean(document.getElementById('thread-rcs-toggle')?.checked);
+            const rcsSenderDigits = document.getElementById('thread-rcs-sender-select')?.value || '';
+            rcsPrefs[activeThreadPeer] = {
+                ...(rcsPrefs[activeThreadPeer] || { known: true, peerDisplay: activeThreadPeer }),
+                known: true,
+                rcsEnabled,
+                rcsSenderDigits
+            };
+            saveRcsPrefs();
+            const fb = document.getElementById('thread-rcs-feedback');
+            if (fb) {
+                fb.textContent = rcsEnabled ? `RCS włączone · internet z ${rcsSenderDigits}` : 'RCS wyłączone · tryb SMS/MMS';
+                fb.classList.remove('hidden');
+            }
+            renderMessagesTab();
+        }
+        document.getElementById('thread-rcs-toggle')?.addEventListener('change', syncThreadRcsPrefs);
+        document.getElementById('thread-rcs-sender-select')?.addEventListener('change', syncThreadRcsPrefs);
+
+        document.getElementById('thread-reply-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!activeThreadPeer) return;
+            const input = document.getElementById('thread-reply-input');
+            const text = input?.value || '';
+            const pref = rcsPrefs[activeThreadPeer] || {};
+            const user = getCurrentUser();
+            const lines = getUserLines(user);
+            const senderDigits = pref.rcsSenderDigits || (lines[0] ? normalizePhone(lines[0].phone) : '');
+            const res = await sendMessageCore({ senderDigits, recipientRaw: activeThreadPeer, text, isRcs: Boolean(pref.rcsEnabled) });
+            if (res.ok && input) input.value = '';
+            else showUssdToast(res.msg);
+        });
+
+        document.getElementById('open-new-message-btn')?.addEventListener('click', () => {
+            const user = getCurrentUser();
+            if (!user || user.role === 'ADMIN') return;
+            const lines = getUserLines(user);
+            const sel = document.getElementById('new-msg-sender');
+            if (sel) {
+                sel.innerHTML = lines.map(l => `<option value="${escapeHtml(normalizePhone(l.phone))}">${escapeHtml(l.phone)} (${escapeHtml(l.tariffName)})</option>`).join('');
+            }
+            document.getElementById('new-message-form')?.reset();
+            document.getElementById('new-msg-feedback')?.classList.add('hidden');
+            document.getElementById('new-message-modal')?.classList.remove('hidden');
+        });
+
+        document.getElementById('new-message-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const senderDigits = document.getElementById('new-msg-sender')?.value || '';
+            const recipientRaw = document.getElementById('new-msg-recipient')?.value || '';
+            const isRcs = Boolean(document.getElementById('new-msg-rcs')?.checked);
+            const text = document.getElementById('new-msg-text')?.value || '';
+            const fb = document.getElementById('new-msg-feedback');
+            const res = await sendMessageCore({ senderDigits, recipientRaw, text, isRcs });
+            if (res.ok) {
+                document.getElementById('new-message-modal')?.classList.add('hidden');
+                showUssdToast(res.msg);
+            } else if (fb) {
+                fb.textContent = res.msg;
+                fb.classList.remove('hidden');
+            }
+        });
 
         function initCookieBanner() {
             const existing = readJson(COOKIE_CONSENT_KEY, null);
@@ -1669,7 +2178,7 @@
             document.getElementById('panel-administratora')?.classList.toggle('hidden', !isAdminRoute);
             if (!isFullPage) return;
             window.scrollTo({ top: 0, behavior: 'instant' });
-            if (isClientRoute) { syncAuthViewMode(); renderPortal(); }
+            if (isClientRoute) { syncAuthViewMode(); renderPortal(); startMessagesRealtimeListener(); }
             if (isAdminRoute) {
                 const denied = !isAdmin;
                 document.getElementById('admin-access-denied')?.classList.toggle('hidden', !denied);
@@ -1789,11 +2298,14 @@
             revealedPukPhones = new Set();
             setSession({ userId: found.id, remembered: rememberLogin }, rememberLogin);
             renderPortal();
+            startMessagesRealtimeListener();
             window.location.hash = found.role === 'ADMIN' ? '#panel-administratora' : '#panel-klienta';
             applyRouteView();
         });
 
         function logoutUser() {
+            if (messagesUnsubscribe) { messagesUnsubscribe(); messagesUnsubscribe = null; }
+            activeThreadPeer = '';
             selectedUssdPhones = new Set(); ussdSelectionInitialized = false; revealedPukPhones = new Set();
             deleteCookie(SESSION_KEY); deleteCookie(REMEMBER_KEY);
             syncAuthViewMode(); renderPortal();
@@ -1807,6 +2319,7 @@
             tab.classList.add('active'); tab.classList.remove('text-neutral-400');
             document.querySelectorAll('.portal-pane').forEach(p => p.classList.add('hidden'));
             document.getElementById(tab.dataset.tab)?.classList.remove('hidden');
+            if (tab.dataset.tab === 'tab-messages') renderMessagesTab();
         }));
 
         document.getElementById('account-profile-form')?.addEventListener('submit', async (e) => {
@@ -2422,16 +2935,27 @@ Status: ${inv.status}
                     if (pricing.mode === 'postpaid') costMonthly += Number(pricing.price);
                     else costPrepaid += Number(pricing.price);
                 }
+                const dis = line.disabledUnlimited || {};
+                const bon = line.topupBonuses || {};
+                const smsSent = Number(line.usage?.smsSent || 0);
+                const rcsMb = Number(line.usage?.rcsDataMb || 0);
+
                 if (allow) {
-                    if (allow.internet.mode === 'unlimited') dataUnlimited += 1;
-                    else if (allow.internet.unit === 'MB') dataMbSum += Number(allow.internet.value || 0);
-                    else dataGbSum += Number(allow.internet.value || 0);
+                    if (allow.internet.mode === 'unlimited' && !dis.internet) dataUnlimited += 1;
+                    else if (allow.internet.mode !== 'unlimited') {
+                        if (allow.internet.unit === 'MB') dataMbSum += Number(allow.internet.value || 0);
+                        else dataGbSum += Number(allow.internet.value || 0);
+                    }
+                    dataGbSum += Number(bon.gb || 0);
+                    dataMbSum -= rcsMb;
 
-                    if (allow.minutes.mode === 'unlimited') minutesUnlimited += 1;
-                    else minutesSum += Number(allow.minutes.value || 0);
+                    if (allow.minutes.mode === 'unlimited' && !dis.minutes) minutesUnlimited += 1;
+                    else if (allow.minutes.mode !== 'unlimited') minutesSum += Number(allow.minutes.value || 0);
+                    minutesSum += Number(bon.minutes || 0);
 
-                    if (allow.sms.mode === 'unlimited') smsUnlimited += 1;
-                    else smsSum += Number(allow.sms.value || 0);
+                    if (allow.sms.mode === 'unlimited' && !dis.sms) smsUnlimited += 1;
+                    else if (allow.sms.mode !== 'unlimited') smsSum += Math.max(0, Number(allow.sms.value || 0) - smsSent);
+                    smsSum += Number(bon.sms || 0);
                 }
                 const roamStr = String(pricing.packageInfo?.roam || '');
                 if (/bez limitu/i.test(roamStr)) roamUnlimited += 1;
@@ -2464,7 +2988,7 @@ Status: ${inv.status}
             if (dataUnlimited > 0) totalDataParts.push(`${dataUnlimited}× bez limitu`);
             const totalGbCombined = dataGbSum + ussdGbSum;
             if (totalGbCombined > 0) totalDataParts.push(`${totalGbCombined} GB`);
-            if (dataMbSum > 0) totalDataParts.push(`${dataMbSum} MB`);
+            if (dataMbSum > 0) totalDataParts.push(`${dataMbSum.toFixed(1)} MB`);
             const dataSummary = totalDataParts.length ? totalDataParts.join(' + ') : '—';
 
             const totalMinParts = [];
@@ -2480,303 +3004,190 @@ Status: ${inv.status}
             const roamParts = [];
             if (roamUnlimited > 0) roamParts.push(`${roamUnlimited}× bez limitu`);
             if (roamGbSum > 0) roamParts.push(`${roamGbSum} GB`);
-            const roamSummary = roamParts.length ? roamParts.join(' + ') : 'Wg taryfy';
+            const roamSummary = roamParts.length ? roamParts.join(' + ') : '—';
 
             const costParts = [];
             if (costMonthly > 0) costParts.push(`${costMonthly} zł / mies.`);
             if (costPrepaid > 0) costParts.push(`${costPrepaid} zł / 30 dni`);
             const costSummary = costParts.length ? costParts.join(' + ') : '—';
 
-            const perNumberHtml = lineSummaries.length ? lineSummaries.map(({ line, pricing, linePromos, isPrep }) => {
-                const promoBadges = linePromos.length
-                    ? linePromos.map(p => `<span class="px-2 py-0.5 rounded-md bg-white/10 text-white font-mono text-[11px]">${escapeHtml(p.label)}: ${escapeHtml(p.benefitValue)} (${escapeHtml(p.code)})</span>`).join(' ')
-                    : '<span class="text-neutral-500 text-[11px]">brak promocji USSD</span>';
-                const balanceChip = isPrep
-                    ? `<span class="px-2.5 py-0.5 rounded-full bg-white text-black font-mono font-bold text-[11px]">Środki: ${escapeHtml(formatZl(line.balance))}</span>`
-                    : '';
-                return `
-                    <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                        <div class="space-y-0.5">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-bold text-white">${escapeHtml(line.phone)}</span>
-                                <span class="font-normal text-neutral-400">· ${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.cardType || 'eSIM')})</span>
-                                ${balanceChip}
-                            </div>
-                            <div class="text-neutral-400">Pakiet: ${escapeHtml(pricing.packageInfo.data)} · ${escapeHtml(pricing.packageInfo.minutes)} · ${escapeHtml(pricing.packageInfo.sms)} · Roaming: ${escapeHtml(pricing.packageInfo.roam)}</div>
-                        </div>
-                        <div class="flex flex-wrap gap-1.5 sm:justify-end">${promoBadges}</div>
-                    </div>
-                `;
-            }).join('') : '<div class="text-xs text-neutral-400">Brak przypisanych numerów.</div>';
-
-            const ussdTotalsChips = [
-                ussdByType.internet.length ? `<span class="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold">USSD Internet: ${ussdByType.internet.length}× (${ussdGbSum > 0 ? `${ussdGbSum} GB` : 'wg opisu'})</span>` : '',
-                ussdByType.sms.length ? `<span class="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold">USSD SMS/MMS: ${ussdByType.sms.length}× (${ussdSmsSum > 0 ? `${ussdSmsSum} szt.` : 'wg opisu'})</span>` : '',
-                ussdByType.minutes.length ? `<span class="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold">USSD Minuty: ${ussdByType.minutes.length}× (${ussdMinSum > 0 ? `${ussdMinSum} min` : 'wg opisu'})</span>` : '',
-                ussdByType.service.length ? `<span class="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold">USSD Inne usługi: ${ussdByType.service.length}×</span>` : ''
-            ].filter(Boolean).join('');
+            const balanceTileHtml = totalPrepaidBalance > 0
+                ? `<div class="p-3.5 rounded-2xl bg-black/80 border border-emerald-500/30"><div class="text-[11px] uppercase tracking-wider text-emerald-300">Środki na kartę</div><div class="text-base font-extrabold text-emerald-300 mt-0.5">${escapeHtml(formatZl(totalPrepaidBalance))}</div></div>`
+                : '';
 
             return `
                 <div class="forest-card rounded-3xl p-6 space-y-5">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podsumowanie</div>
-                            <h3 class="text-xl font-bold text-white">Suma usług, pakietów, promocji USSD i stanu konta</h3>
-                            <p class="text-xs text-neutral-400 mt-0.5">Łączne zasoby oraz stan konta ze wszystkich przypisanych numerów.</p>
+                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podsumowanie konta</div>
+                            <h3 class="text-xl font-bold text-white">Łączne zasoby, pakiety i koszty (${lines.length} ${lines.length === 1 ? 'numer' : 'numery'})</h3>
                         </div>
-                        <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <span class="px-3.5 py-1.5 rounded-full bg-white text-black font-bold">${lines.length} ${lines.length === 1 ? 'numer' : 'numery'}</span>
-                            <span class="px-3.5 py-1.5 rounded-full bg-white/10 text-white font-semibold">${promos.length} USSD</span>
-                            <span class="px-3.5 py-1.5 rounded-full border border-white/15 text-neutral-200 font-semibold">${escapeHtml(costSummary)}</span>
-                        </div>
+                        <div class="text-xs text-neutral-300 font-semibold">Koszt taryf: <span class="text-white">${escapeHtml(costSummary)}</span></div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        ${renderPackageAllowance('Stan konta łącznie', formatZl(totalPrepaidBalance), 'account_balance_wallet')}
-                        ${renderPackageAllowance('Internet łącznie', dataSummary, 'language')}
-                        ${renderPackageAllowance('Minuty łącznie', minSummary, 'call')}
-                        ${renderPackageAllowance('SMS / MMS łącznie', smsSummary, 'sms')}
-                        ${renderPackageAllowance('Roaming UE łącznie', roamSummary, 'public')}
+                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Internet łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(dataSummary)}</div></div>
+                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Minuty łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(minSummary)}</div></div>
+                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">SMS/MMS łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(smsSummary)}</div></div>
+                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Roaming UE</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(roamSummary)}</div></div>
+                        ${balanceTileHtml}
                     </div>
 
-                    ${ussdTotalsChips ? `<div class="flex flex-wrap gap-2">${ussdTotalsChips}</div>` : ''}
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
+                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Zasoby wg numeru</div>
+                            ${lineSummaries.map(({ line, pricing, linePromos, isPrep }) => {
+                                const allow = pricing.allowances || {};
+                                const dis = line.disabledUnlimited || {};
+                                const bon = line.topupBonuses || {};
+                                const smsSent = Number(line.usage?.smsSent || 0);
+                                const rcsMb = Number(line.usage?.rcsDataMb || 0);
+                                const dataTxt = (allow.internet?.mode === 'unlimited' && !dis.internet) ? 'Bez limitu' : `${Number(allow.internet?.value || 0) + Number(bon.gb || 0)} ${allow.internet?.unit || 'GB'}`;
+                                const minTxt = (allow.minutes?.mode === 'unlimited' && !dis.minutes) ? 'Bez limitu' : `${Number(allow.minutes?.value || 0) + Number(bon.minutes || 0)} min`;
+                                const smsTxt = (allow.sms?.mode === 'unlimited' && !dis.sms) ? 'Bez limitu' : `${Math.max(0, Number(allow.sms?.value || 0) + Number(bon.sms || 0) - smsSent)} szt.`;
+                                return `
+                                <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10 text-xs space-y-1">
+                                    <div class="flex flex-wrap justify-between gap-2">
+                                        <span class="font-bold text-white">${escapeHtml(line.phone)}</span>
+                                        <span class="text-neutral-400">${escapeHtml(pricing.offerLabel)} · <strong class="text-white">${escapeHtml(pricing.price)} ${escapeHtml(pricing.unit)}</strong></span>
+                                    </div>
+                                    <div class="text-neutral-300">Internet: <strong>${escapeHtml(dataTxt)}</strong> · Minuty: <strong>${escapeHtml(minTxt)}</strong> · SMS/MMS: <strong>${escapeHtml(smsTxt)}</strong> · RCS: <strong>${rcsMb.toFixed(1)} MB</strong> · Roaming: <strong>${escapeHtml(pricing.packageInfo.roam)}</strong></div>
+                                    ${isPrep ? `<div class="text-emerald-300 font-mono">Saldo na kartę: <strong>${escapeHtml(formatZl(line.balance || 0))}</strong></div>` : ''}
+                                    ${linePromos.length ? `<div class="text-[11px] text-neutral-400">Kody USSD na numerze: ${linePromos.map(p => `${escapeHtml(p.code)} (${escapeHtml(p.benefitValue)})`).join(', ')}</div>` : ''}
+                                </div>
+                            `;
+                            }).join('')}
+                        </div>
 
-                    <div class="space-y-2">
-                        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Przypisanie do numerów</div>
-                        <div class="space-y-2">${perNumberHtml}</div>
+                        <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
+                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Aktywowane pakiety i promocje USSD</div>
+                            ${promos.length ? `
+                                <div class="space-y-2 text-xs">
+                                    ${['internet', 'sms', 'minutes', 'service'].filter(t => ussdByType[t]?.length).map(t => `
+                                        <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10">
+                                            <div class="font-bold text-white mb-1">${escapeHtml(benefitTypeLabel(t))}</div>
+                                            <ul class="space-y-1 text-neutral-300">
+                                                ${ussdByType[t].map(p => `<li>· <code class="text-white">${escapeHtml(p.code)}</code> — ${escapeHtml(p.label)} (<strong>${escapeHtml(p.benefitValue)}</strong>)${p.phone ? ` <span class="text-neutral-400">[${escapeHtml(p.phone)}]</span>` : ''}</li>`).join('')}
+                                            </ul>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : '<div class="text-xs text-neutral-400">Brak aktywowanych kodów USSD na tym koncie.</div>'}
+                        </div>
                     </div>
                 </div>
             `;
         }
 
-        function renderUssdNumberSelector(lines) {
-            const box = document.getElementById('client-ussd-numbers-list');
-            const countEl = document.getElementById('ussd-selected-count');
-            if (!box) return;
-            if (!lines.length) {
-                box.innerHTML = '<div class="text-xs text-neutral-400 col-span-full">Brak przypisanych numerów na koncie.</div>';
-                if (countEl) countEl.textContent = '(0 zaznaczono)';
-                return;
-            }
-            const validDigits = new Set(lines.map(l => normalizePhone(l.phone)));
-            selectedUssdPhones = new Set([...selectedUssdPhones].filter(d => validDigits.has(d)));
-            if (!ussdSelectionInitialized) {
-                const firstPrepaid = lines.find(l => isPrepaidTariffName(l.tariffName, l.mode)) || lines[0];
-                if (firstPrepaid) selectedUssdPhones.add(normalizePhone(firstPrepaid.phone));
-                ussdSelectionInitialized = true;
-            }
-            if (countEl) countEl.textContent = `(${selectedUssdPhones.size} zaznaczono)`;
-
-            box.innerHTML = lines.map(line => {
-                const digits = normalizePhone(line.phone);
-                const pricing = findTariffPricing(line.tariffName, line.mode);
-                const checked = selectedUssdPhones.has(digits);
-                return `
-                    <label class="p-3 rounded-xl bg-[#0e0e0e] border ${checked ? 'border-white/50' : 'border-white/10'} flex items-start gap-2.5 cursor-pointer text-xs transition-colors">
-                        <input type="checkbox" class="ussd-phone-cb mt-0.5 accent-white" data-phone-digits="${escapeHtml(digits)}" ${checked ? 'checked' : ''}>
-                        <div class="min-w-0">
-                            <div class="font-bold text-white truncate">${escapeHtml(line.phone)}</div>
-                            <div class="text-[11px] text-neutral-400 truncate">${escapeHtml(pricing.offerLabel)}</div>
-                        </div>
-                    </label>
-                `;
-            }).join('');
-
-            box.querySelectorAll('.ussd-phone-cb').forEach(cb => {
-                cb.addEventListener('change', () => {
-                    const d = cb.dataset.phoneDigits || '';
-                    if (cb.checked) selectedUssdPhones.add(d);
-                    else selectedUssdPhones.delete(d);
-                    renderUssdNumberSelector(lines);
-                });
-            });
-        }
-
-        document.getElementById('ussd-select-all-btn')?.addEventListener('click', () => {
-            const user = getCurrentUser(); if (!user) return;
-            const rawLines = Array.isArray(user.simLines) && user.simLines.length ? user.simLines : (user.assignedNumbers || []).map(num => ({ phone: num, tariffName: user.packageName || 'Abonament — Forest 5G', cardType: user.cardType || 'eSIM' }));
-            const lines = normalizeSimLines(rawLines, user.packageName || 'Abonament — Forest 5G', user.cardType || 'eSIM');
-            ussdSelectionInitialized = true;
-            selectedUssdPhones = new Set(lines.map(l => normalizePhone(l.phone)));
-            renderUssdNumberSelector(lines);
-        });
-        document.getElementById('ussd-clear-all-btn')?.addEventListener('click', () => {
-            const user = getCurrentUser(); if (!user) return;
-            const rawLines = Array.isArray(user.simLines) && user.simLines.length ? user.simLines : (user.assignedNumbers || []).map(num => ({ phone: num, tariffName: user.packageName || 'Abonament — Forest 5G', cardType: user.cardType || 'eSIM' }));
-            const lines = normalizeSimLines(rawLines, user.packageName || 'Abonament — Forest 5G', user.cardType || 'eSIM');
-            ussdSelectionInitialized = true;
-            selectedUssdPhones = new Set();
-            renderUssdNumberSelector(lines);
-        });
-
-        async function disableUssdPromotion(promoIndex) {
-            const user = getCurrentUser();
-            if (!user || user.role === 'ADMIN') return;
-            const users = getUsers();
-            const idx = users.findIndex(u => String(u.id) === String(user.id));
-            if (idx === -1) return;
-            const promos = Array.isArray(users[idx].ussdPromotions) ? [...users[idx].ussdPromotions] : [];
-            const removed = promos[promoIndex];
-            if (!removed) return;
-            promos.splice(promoIndex, 1);
-            users[idx].ussdPromotions = promos;
-            setUsers(users);
-            try { await setDoc(doc(db, 'forest_users', String(users[idx].id)), { ussdPromotions: promos }, { merge: true }); } catch (_) {}
-            showUssdToast(`Wyłączono promocję ${removed.label} (${removed.code}).`);
-            renderPortal();
-        }
-
         function renderPortal() {
-            const user = getCurrentUser();
-            const loginView = document.getElementById('portal-login-view');
-            const dashView = document.getElementById('portal-dashboard-view');
-            const clientHeader = document.getElementById('client-page-header');
-            syncNavForRole();
-
-            if (!user) {
-                clientHeader?.classList.remove('hidden');
-                loginView?.classList.remove('hidden');
-                dashView?.classList.add('hidden');
-                return;
-            }
-            if (user.role === 'ADMIN') {
-                clientHeader?.classList.add('hidden');
-                loginView?.classList.add('hidden');
-                dashView?.classList.add('hidden');
-                return;
-            }
-
-            clientHeader?.classList.remove('hidden');
-            loginView?.classList.add('hidden');
-            dashView?.classList.remove('hidden');
-
-            const session = getSession(); const rememberState = session?.remembered === true || getCookie(REMEMBER_KEY) === '1';
-            document.getElementById('portal-role-badge').textContent = 'Konto klienta';
-            document.getElementById('portal-user-heading').textContent = user.name;
-            const loginInfoEl = document.getElementById('portal-login-info');
-            if (loginInfoEl) loginInfoEl.textContent = `Konto do logowania: ${user.phone || user.login || '—'} · Sesja: ${rememberState ? 'zapamiętana' : 'do zamknięcia przeglądarki'}`;
-
+            const user = getCurrentUser(); const loginView = document.getElementById('portal-login-view'); const dashView = document.getElementById('portal-dashboard-view');
+            if (!user) { loginView?.classList.remove('hidden'); dashView?.classList.add('hidden'); return; }
+            if (user.role === 'ADMIN') { loginView?.classList.add('hidden'); dashView?.classList.add('hidden'); return; }
+            loginView?.classList.add('hidden'); dashView?.classList.remove('hidden');
+            document.getElementById('portal-role-badge').textContent = 'Konto klienta · Aktywne';
+            document.getElementById('portal-user-heading').textContent = `Witaj, ${user.name}`;
+            document.getElementById('portal-login-info').textContent = `Zalogowano jako ${user.phone}`;
             document.getElementById('profile-name').value = user.name || ''; document.getElementById('profile-login').value = user.login || ''; document.getElementById('profile-email').value = user.email || '';
 
-            const rawLines = Array.isArray(user.simLines) && user.simLines.length ? user.simLines : (user.assignedNumbers || []).map(num => ({ phone: num, tariffName: user.packageName || 'Abonament — Forest 5G', cardType: user.cardType || 'eSIM' }));
-            const lines = normalizeSimLines(rawLines, user.packageName || 'Abonament — Forest 5G', user.cardType || 'eSIM');
-            renderUssdNumberSelector(lines);
+            const lines = getUserLines(user);
+            const promos = Array.isArray(user.ussdPromotions) ? user.ussdPromotions : [];
 
-            const srvList = document.getElementById('tab-services');
-            if (srvList) {
-                const promos = Array.isArray(user.ussdPromotions) ? user.ussdPromotions : [];
+            const servicesPane = document.getElementById('tab-services');
+            if (servicesPane) {
                 const summaryHtml = buildServicesSummaryHtml(lines, promos);
-
-                const linesHtml = lines.length ? lines.map((line, idx) => {
-                    const pricing = findTariffPricing(line.tariffName, line.mode); const pkg = pricing.packageInfo; const costText = pricing.price !== '—' ? `${pricing.price} ${pricing.unit}` : 'Wg cennika';
+                const cardsHtml = lines.map((line, idx) => {
+                    const pricing = findTariffPricing(line.tariffName, line.mode);
+                    const pkg = pricing.packageInfo;
                     const isPrep = isPrepaidTariffName(line.tariffName, line.mode);
+                    const allow = pricing.allowances || {};
+                    const dis = line.disabledUnlimited || {};
+                    const bon = line.topupBonuses || {};
+                    const smsInfo = getEffectiveSmsRemaining(line, pricing);
+                    const rcsMb = Number(line.usage?.rcsDataMb || 0);
                     const digits = normalizePhone(line.phone);
-                    const isPukShown = revealedPukPhones.has(digits);
-                    const pukDisplay = isPukShown ? escapeHtml(line.puk) : '••••••••';
-                    const headerBalanceBadge = isPrep
-                        ? `<span class="px-3 py-1 rounded-full bg-white text-black text-xs font-extrabold font-mono">${escapeHtml(formatZl(line.balance))}</span>`
-                        : '';
-                    const innerBalanceCard = isPrep
-                        ? renderPackageAllowance('Stan konta (środki)', formatZl(line.balance), 'account_balance_wallet')
-                        : '';
+                    const pukRevealed = revealedPukPhones.has(digits);
+                    const linePromos = promos.filter(p => normalizePhone(p.phone) === digits);
+                    const hasAnyUnlimited = allow.internet?.mode === 'unlimited' || allow.minutes?.mode === 'unlimited' || allow.sms?.mode === 'unlimited';
+
+                    const dataDisplay = (allow.internet?.mode === 'unlimited' && !dis.internet) ? 'Bez limitu' : `${Number(allow.internet?.value || 0) + Number(bon.gb || 0)} ${allow.internet?.unit || 'GB'}`;
+                    const minDisplay = (allow.minutes?.mode === 'unlimited' && !dis.minutes) ? 'Bez limitu' : `${Number(allow.minutes?.value || 0) + Number(bon.minutes || 0)} min`;
+                    const smsDisplay = smsInfo.unlimited ? 'Bez limitu' : `${smsInfo.remaining} szt.`;
+
                     return `
-                        <details class="service-accordion forest-card rounded-2xl overflow-hidden" ${idx === 0 ? 'open' : ''}>
-                            <summary class="px-6 py-5 flex items-center justify-between gap-4">
-                                <div class="flex items-center gap-3">
-                                    <span class="material-symbols-rounded text-white text-[22px]">sim_card</span>
-                                    <div>
-                                        <div class="font-bold text-sm sm:text-base text-white">${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.phone)})</div>
-                                        <div class="text-xs text-neutral-400">${escapeHtml(line.cardType || user.cardType || 'eSIM')}</div>
+                        <div class="forest-card rounded-3xl p-6 space-y-5">
+                            <div class="flex flex-wrap items-start justify-between gap-4">
+                                <div>
+                                    <div class="text-xs text-neutral-400 uppercase tracking-wider">Numer #${idx + 1} · Karta ${escapeHtml(line.cardType)}</div>
+                                    <h3 class="text-2xl font-extrabold text-white">${escapeHtml(line.phone)}</h3>
+                                    <p class="text-xs text-neutral-300 mt-0.5">${escapeHtml(pricing.offerLabel)} · <strong class="text-white">${escapeHtml(pricing.price)} ${escapeHtml(pricing.unit)}</strong></p>
+                                    ${isPrep ? `<p class="text-xs text-emerald-300 font-semibold mt-1">Saldo konta: <span class="font-mono">${escapeHtml(formatZl(line.balance || 0))}</span></p>` : ''}
+                                    <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                                        <span class="text-xs text-neutral-400">Kod PUK: <strong class="font-mono text-white">${pukRevealed ? escapeHtml(line.puk) : '••••••••'}</strong></span>
+                                        <button type="button" data-toggle-puk="${escapeHtml(digits)}" class="px-2.5 py-0.5 rounded-full border border-white/20 text-[11px] text-neutral-200 hover:bg-white hover:text-black transition-colors">${pukRevealed ? 'Ukryj PUK' : 'Pokaż PUK'}</button>
+                                        ${(isPrep && hasAnyUnlimited) ? `<button type="button" data-optout-phone="${escapeHtml(digits)}" class="px-2.5 py-0.5 rounded-full border border-amber-400/40 text-[11px] text-amber-200 hover:bg-amber-400 hover:text-black transition-colors">Wyłącz usługi bez limitu</button>` : ''}
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-2.5 flex-wrap justify-end">
-                                    ${headerBalanceBadge}
-                                    <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-white">${escapeHtml(costText)}</span>
-                                    <span class="material-symbols-rounded service-chevron text-neutral-300 transition-transform duration-200">expand_more</span>
-                                </div>
-                            </summary>
-                            <div class="px-6 pb-6 pt-4 border-t border-white/10 space-y-4">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 ${isPrep ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3">
-                                    ${innerBalanceCard}
-                                    ${renderPackageAllowance('Internet w taryfie', pkg.data, 'language')}
-                                    ${renderPackageAllowance('Minuty w taryfie', pkg.minutes, 'call')}
-                                    ${renderPackageAllowance('SMS / MMS w taryfie', pkg.sms, 'sms')}
-                                    ${renderPackageAllowance('Roaming UE', pkg.roam, 'public')}
-                                </div>
-                                <div class="p-4 rounded-2xl bg-black/80 border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-                                    <div>
-                                        <span class="text-neutral-400 uppercase tracking-wider text-[11px]">Kod PUK karty dla numeru ${escapeHtml(line.phone)}:</span>
-                                        <span class="ml-2 font-mono font-bold text-white text-sm">${pukDisplay}</span>
-                                    </div>
-                                    <button type="button" data-toggle-puk="${escapeHtml(digits)}" class="px-4 py-1.5 rounded-full border border-white/20 text-white font-semibold hover:bg-white hover:text-black transition-colors">
-                                        ${isPukShown ? 'Ukryj PUK' : 'Pokaż PUK'}
-                                    </button>
-                                </div>
+                                <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-semibold">Aktywny</span>
                             </div>
-                        </details>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                ${renderPackageAllowance('Minuty', minDisplay, 'call')}
+                                ${renderPackageAllowance('SMS / MMS', smsDisplay, 'sms')}
+                                ${renderPackageAllowance('Internet', `${dataDisplay} (RCS: ${rcsMb.toFixed(1)} MB)`, 'data_usage')}
+                                ${renderPackageAllowance('Roaming UE', pkg.roam, 'public')}
+                            </div>
+                            ${linePromos.length ? `<div class="p-3.5 rounded-2xl bg-black/70 border border-white/10 text-xs space-y-1"><div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Aktywne promocje USSD na tym numerze</div>${linePromos.map(p => `<div class="text-neutral-200">· <code class="text-white">${escapeHtml(p.code)}</code> — ${escapeHtml(p.label)} (${escapeHtml(p.benefitValue)})</div>`).join('')}</div>` : ''}
+                        </div>
                     `;
-                }).join('') : '<div class="forest-card rounded-3xl p-6 text-sm text-neutral-400">Brak przypisanych kart SIM/eSIM i taryf.</div>';
+                }).join('');
 
-                const promoCardsHtml = promos.length
-                    ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${promos.map((p, idx) => `
-                        <div class="p-4 rounded-2xl bg-black/80 border border-white/15 flex items-center justify-between gap-3 text-xs">
-                            <div class="min-w-0 space-y-1">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="font-bold text-white text-sm">${escapeHtml(p.label || 'Promocja USSD')}</span>
-                                    <code class="px-2 py-0.5 rounded bg-white/10 text-neutral-200">${escapeHtml(p.code || '')}</code>
-                                    ${p.pricePaid > 0 ? `<span class="px-2 py-0.5 rounded-full bg-white text-black font-bold text-[10px]">${escapeHtml(formatZl(p.pricePaid))}</span>` : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Bezpłatna</span>'}
-                                </div>
-                                <div class="text-neutral-300">${escapeHtml(benefitTypeLabel(p.benefitType))}: <strong class="text-white">${escapeHtml(p.benefitValue || '—')}</strong>${p.phone ? ` · Numer: <strong class="text-white">${escapeHtml(p.phone)}</strong>` : ''}</div>
+                servicesPane.innerHTML = summaryHtml + cardsHtml;
+
+                servicesPane.querySelectorAll('[data-toggle-puk]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const d = btn.dataset.togglePuk || '';
+                        if (revealedPukPhones.has(d)) revealedPukPhones.delete(d);
+                        else revealedPukPhones.add(d);
+                        renderPortal();
+                    });
+                });
+
+                servicesPane.querySelectorAll('[data-optout-phone]').forEach(btn => {
+                    btn.addEventListener('click', () => openUnlimitedOptoutModal(btn.dataset.optoutPhone || ''));
+                });
+            }
+
+            const ussdNumsEl = document.getElementById('client-ussd-numbers-list');
+            if (ussdNumsEl) {
+                const allDigits = lines.map(l => normalizePhone(l.phone)).filter(Boolean);
+                if (!ussdSelectionInitialized) {
+                    selectedUssdPhones = new Set(allDigits);
+                    ussdSelectionInitialized = true;
+                } else {
+                    selectedUssdPhones = new Set(Array.from(selectedUssdPhones).filter(d => allDigits.includes(d)));
+                }
+                ussdNumsEl.innerHTML = lines.map(l => {
+                    const digits = normalizePhone(l.phone);
+                    const checked = selectedUssdPhones.has(digits);
+                    const isPrep = isPrepaidTariffName(l.tariffName, l.mode);
+                    return `
+                        <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[#0e0e0e] border ${checked ? 'border-white/50' : 'border-white/10'} cursor-pointer text-xs">
+                            <input type="checkbox" data-ussd-phone="${escapeHtml(digits)}" ${checked ? 'checked' : ''} class="accent-white">
+                            <div class="min-w-0">
+                                <div class="font-bold text-white truncate">${escapeHtml(l.phone)}</div>
+                                <div class="text-[11px] text-neutral-400 truncate">${escapeHtml(l.tariffName)}${isPrep ? ` · ${escapeHtml(formatZl(l.balance || 0))}` : ''}</div>
                             </div>
-                            <button type="button" data-disable-promo="${idx}" class="px-4 py-2 rounded-full border border-white/25 text-white font-semibold hover:bg-white hover:text-black transition-colors shrink-0">
-                                Wyłącz
-                            </button>
-                        </div>
-                    `).join('')}</div>`
-                    : '<div class="p-4 rounded-2xl bg-black/60 border border-white/10 text-xs text-neutral-400">Brak aktywnych dodatkowych promocji USSD/MMI. Aktywuj je w zakładce USSD.</div>';
-
-                const hist = Array.isArray(user.topupHistory) ? user.topupHistory : [];
-                const historyHtml = hist.length ? `
-                    <div class="forest-card rounded-3xl p-6 space-y-3">
-                        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Historia doładowań</div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            ${hist.slice(0, 8).map(h => `
-                                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10 flex items-center justify-between gap-2 text-xs">
-                                    <div>
-                                        <div class="font-bold text-white">${escapeHtml(h.phone)}</div>
-                                        <div class="text-neutral-400">Kod: <code class="text-neutral-200">${escapeHtml(h.code)}</code> · ${escapeHtml(h.date || '')}</div>
-                                    </div>
-                                    <span class="text-emerald-300 font-bold font-mono text-sm">+${escapeHtml(formatZl(h.amount))}</span>
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
-                ` : '';
-
-                const ussdSectionHtml = `
-                    <div class="forest-card rounded-3xl p-6 space-y-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 class="text-lg font-bold text-white">Dodatkowe promocje USSD/MMI</h3>
-                                <p class="text-xs text-neutral-400">Aktywne pakiety GB, SMS/MMS, minuty i usługi — możesz wyłączyć wybraną promocję jednym kliknięciem.</p>
-                            </div>
-                            <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-semibold">${promos.length} aktywne</span>
-                        </div>
-                        ${promoCardsHtml}
-                    </div>
-                `;
-                srvList.innerHTML = `${summaryHtml}<div class="space-y-4">${linesHtml}</div>${ussdSectionHtml}${historyHtml}`;
-
-                srvList.querySelectorAll('[data-toggle-puk]').forEach(btn => btn.addEventListener('click', () => {
-                    const d = btn.dataset.togglePuk || '';
-                    if (revealedPukPhones.has(d)) revealedPukPhones.delete(d);
-                    else revealedPukPhones.add(d);
-                    renderPortal();
-                }));
-
-                srvList.querySelectorAll('[data-disable-promo]').forEach(btn => btn.addEventListener('click', () => {
-                    disableUssdPromotion(Number(btn.dataset.disablePromo));
-                }));
+                        </label>
+                    `;
+                }).join('');
+                updateUssdSelectionCounter();
+                ussdNumsEl.querySelectorAll('[data-ussd-phone]').forEach(cb => {
+                    cb.addEventListener('change', () => {
+                        const d = cb.dataset.ussdPhone || '';
+                        if (cb.checked) selectedUssdPhones.add(d);
+                        else selectedUssdPhones.delete(d);
+                        updateUssdSelectionCounter();
+                    });
+                });
             }
 
             const segments = getUserSegments(user);
@@ -2784,403 +3195,367 @@ Status: ${inv.status}
                 const aud = normalizeAudience(u.audience);
                 return aud === 'all' || segments.has(aud);
             });
-            const ussdListEl = document.getElementById('client-available-ussd-list');
-            if (ussdListEl) {
-                ussdListEl.innerHTML = availableUssd.length ? availableUssd.map(u => {
+            const availList = document.getElementById('client-available-ussd-list');
+            if (availList) {
+                availList.innerHTML = availableUssd.length ? availableUssd.map(u => {
                     const priceVal = getUssdPrice(u);
-                    const priceChip = priceVal > 0
-                        ? `<span class="px-2 py-0.5 rounded-full bg-white text-black font-bold text-[10px]">${escapeHtml(formatZl(priceVal))}</span>`
-                        : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold text-[10px]">Bezpłatna</span>`;
                     return `
-                        <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs flex items-center justify-between gap-3">
-                            <div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</span>
-                                    ${priceChip}
-                                </div>
-                                <div class="text-neutral-300 mt-0.5">${escapeHtml(u.label)} · ${escapeHtml(benefitTypeLabel(u.benefitType))}: <strong class="text-white">${escapeHtml(u.benefitValue)}</strong></div>
-                            </div>
-                            <button type="button" data-fill-ussd="${escapeHtml(u.code)}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold shrink-0">Wpisz</button>
-                        </div>
+                        <button type="button" data-fill-ussd="${escapeHtml(u.code)}" class="text-left p-4 rounded-2xl bg-black border border-white/15 hover:border-white/40 transition-colors space-y-1">
+                            <div class="flex justify-between gap-2"><span class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</span><span class="text-xs font-semibold ${priceVal > 0 ? 'text-amber-300' : 'text-emerald-300'}">${priceVal > 0 ? escapeHtml(formatZl(priceVal)) : 'Bezpłatna'}</span></div>
+                            <div class="text-xs text-neutral-300">${escapeHtml(u.label)} · <strong>${escapeHtml(u.benefitValue)}</strong></div>
+                        </button>
                     `;
-                }).join('') : '<div class="text-xs text-neutral-400">Brak kodów USSD dla Twojej grupy.</div>';
-                ussdListEl.querySelectorAll('[data-fill-ussd]').forEach(btn => btn.addEventListener('click', () => { const inp = document.getElementById('client-ussd-input'); if (inp) { inp.value = btn.dataset.fillUssd || ''; inp.focus(); } }));
+                }).join('') : '<div class="text-xs text-neutral-400">Brak dodatkowych kodów USSD dla Twojego konta.</div>';
+                availList.querySelectorAll('[data-fill-ussd]').forEach(btn => btn.addEventListener('click', () => {
+                    const inp = document.getElementById('client-ussd-input');
+                    if (inp) { inp.value = btn.dataset.fillUssd || ''; inp.focus(); }
+                }));
             }
 
-            const invListEl = document.getElementById('client-invoices-list');
-            if (invListEl) {
-                const mine = invoicesData.filter(inv => String(inv.clientId) === String(user.id));
-                invListEl.innerHTML = mine.length ? mine.map(inv => `
-                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs flex items-center justify-between gap-3">
-                        <div class="space-y-1">
-                            <div class="font-bold text-white text-sm">${escapeHtml(inv.number)}</div>
-                            <div class="text-neutral-400">Data: ${escapeHtml(inv.date)} · Status: ${escapeHtml(inv.status)}</div>
-                            <div class="text-neutral-200">${escapeHtml(inv.desc)} — <strong class="text-white">${escapeHtml(inv.amount)}</strong></div>
-                        </div>
-                        <button type="button" data-dl-inv="${escapeHtml(inv.id)}" class="px-4 py-2 rounded-full bg-white text-black font-semibold shrink-0 inline-flex items-center gap-1">
+            const invList = document.getElementById('client-invoices-list');
+            if (invList) {
+                const myInvoices = invoicesData.filter(inv => String(inv.clientId) === String(user.id));
+                invList.innerHTML = myInvoices.length ? myInvoices.map((inv, idx) => `
+                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-2">
+                        <div class="flex justify-between gap-2"><span class="font-bold text-white text-sm">${escapeHtml(inv.number)}</span><span class="px-2.5 py-0.5 rounded-full bg-white/10">${escapeHtml(inv.status)}</span></div>
+                        <div class="text-neutral-400">Data: ${escapeHtml(inv.date)}</div>
+                        <div class="text-white font-semibold">${escapeHtml(inv.amount)} — ${escapeHtml(inv.desc)}</div>
+                        <button type="button" data-dl-inv="${idx}" class="px-3.5 py-1.5 rounded-full bg-white text-black font-semibold hover:bg-neutral-200 inline-flex items-center gap-1">
                             <span class="material-symbols-rounded text-[16px]">download</span>
-                            Pobierz
+                            Pobierz fakturę
                         </button>
                     </div>
-                `).join('') : '<div class="text-xs text-neutral-400">Brak przypisanych faktur na Twoim koncie.</div>';
-                invListEl.querySelectorAll('[data-dl-inv]').forEach(btn => btn.addEventListener('click', () => {
-                    const inv = mine.find(x => String(x.id) === String(btn.dataset.dlInv));
+                `).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400 col-span-full">Brak przypisanych faktur.</div>';
+                invList.querySelectorAll('[data-dl-inv]').forEach(btn => btn.addEventListener('click', () => {
+                    const inv = myInvoices[Number(btn.dataset.dlInv)];
                     if (inv) downloadInvoiceFile(inv, user.name);
                 }));
             }
+
+            renderMessagesTab();
         }
 
-        // WSPÓLNY HANDLER: ROZPOZNAJE AUTOMATYCZNIE KOD DOŁADOWUJĄCY LUB PROMOCJĘ USSD
+        function updateUssdSelectionCounter() {
+            const el = document.getElementById('ussd-selected-count');
+            if (el) el.textContent = `(${selectedUssdPhones.size} zaznaczono)`;
+        }
+        document.getElementById('ussd-select-all-btn')?.addEventListener('click', () => {
+            const user = getCurrentUser(); if (!user) return;
+            selectedUssdPhones = new Set(getUserLines(user).map(l => normalizePhone(l.phone)).filter(Boolean));
+            document.querySelectorAll('#client-ussd-numbers-list [data-ussd-phone]').forEach(cb => { cb.checked = true; });
+            updateUssdSelectionCounter();
+        });
+        document.getElementById('ussd-clear-all-btn')?.addEventListener('click', () => {
+            selectedUssdPhones.clear();
+            document.querySelectorAll('#client-ussd-numbers-list [data-ussd-phone]').forEach(cb => { cb.checked = false; });
+            updateUssdSelectionCounter();
+        });
+
+        let optoutTargetPhoneDigits = '';
+        function openUnlimitedOptoutModal(phoneDigits) {
+            const user = getCurrentUser(); if (!user) return;
+            const line = getUserLines(user).find(l => normalizePhone(l.phone) === phoneDigits);
+            if (!line) return;
+            optoutTargetPhoneDigits = phoneDigits;
+            const pricing = findTariffPricing(line.tariffName, line.mode);
+            const allow = pricing.allowances || {};
+            const dis = line.disabledUnlimited || {};
+            document.getElementById('optout-phone-subtitle').textContent = `Numer ${line.phone} (${line.tariffName}). Zaznacz usługi bez limitu, które chcesz wyłączyć.`;
+            const rows = [];
+            if (allow.internet?.mode === 'unlimited') rows.push(`<label class="flex items-center justify-between p-3.5 rounded-2xl bg-black border border-white/15 cursor-pointer"><div><div class="font-bold text-white">Internet bez limitu</div><div class="text-[11px] text-neutral-400">Po wyłączeniu doładowania GB będą mogły uzupełniać ten zasób</div></div><input type="checkbox" id="optout-cb-internet" ${dis.internet ? 'checked' : ''} class="accent-white w-4 h-4"></label>`);
+            if (allow.minutes?.mode === 'unlimited') rows.push(`<label class="flex items-center justify-between p-3.5 rounded-2xl bg-black border border-white/15 cursor-pointer"><div><div class="font-bold text-white">Minuty bez limitu</div><div class="text-[11px] text-neutral-400">Po wyłączeniu doładowania minut będą mogły uzupełniać ten zasób</div></div><input type="checkbox" id="optout-cb-minutes" ${dis.minutes ? 'checked' : ''} class="accent-white w-4 h-4"></label>`);
+            if (allow.sms?.mode === 'unlimited') rows.push(`<label class="flex items-center justify-between p-3.5 rounded-2xl bg-black border border-white/15 cursor-pointer"><div><div class="font-bold text-white">SMS / MMS bez limitu</div><div class="text-[11px] text-neutral-400">Po wyłączeniu doładowania SMS/MMS będą mogły uzupełniać ten zasób</div></div><input type="checkbox" id="optout-cb-sms" ${dis.sms ? 'checked' : ''} class="accent-white w-4 h-4"></label>`);
+            document.getElementById('optout-toggles-body').innerHTML = rows.join('') || '<div class="text-neutral-400">Ten pakiet nie ma usług bez limitu.</div>';
+            document.getElementById('unlimited-optout-modal')?.classList.remove('hidden');
+        }
+        document.getElementById('optout-save-btn')?.addEventListener('click', async () => {
+            const user = getCurrentUser(); if (!user || !optoutTargetPhoneDigits) return;
+            const users = getUsers(); const uIdx = users.findIndex(u => String(u.id) === String(user.id)); if (uIdx === -1) return;
+            const lines = getUserLines(users[uIdx]);
+            const lIdx = lines.findIndex(l => normalizePhone(l.phone) === optoutTargetPhoneDigits); if (lIdx === -1) return;
+            lines[lIdx].disabledUnlimited = {
+                internet: Boolean(document.getElementById('optout-cb-internet')?.checked),
+                minutes: Boolean(document.getElementById('optout-cb-minutes')?.checked),
+                sms: Boolean(document.getElementById('optout-cb-sms')?.checked)
+            };
+            users[uIdx].simLines = lines;
+            setUsers(users);
+            try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines }, { merge: true }); } catch (_) {}
+            document.getElementById('unlimited-optout-modal')?.classList.add('hidden');
+            renderPortal();
+            showUssdToast(`Zapisano ustawienia usług bez limitu dla numeru ${lines[lIdx].phone}.`);
+        });
+
         document.getElementById('client-ussd-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const user = getCurrentUser(); if (!user || user.role === 'ADMIN') return;
-            const codeInput = document.getElementById('client-ussd-input');
-            const fb = document.getElementById('client-ussd-feedback');
-            const rawCode = (codeInput?.value || '').trim();
+            const user = getCurrentUser(); if (!user) return;
+            const rawCode = document.getElementById('client-ussd-input').value.trim();
             const normCode = normalizeUssdCode(rawCode);
-            if (!normCode) return;
+            const fb = document.getElementById('client-ussd-feedback');
+            const users = getUsers(); const uIdx = users.findIndex(u => String(u.id) === String(user.id)); if (uIdx === -1) return;
+            const lines = getUserLines(users[uIdx]);
+            const targetDigits = Array.from(selectedUssdPhones);
+            if (!targetDigits.length) { if (fb) { fb.textContent = 'Zaznacz przynajmniej jeden numer telefonu.'; fb.classList.remove('hidden'); } return; }
 
-            const users = getUsers();
-            const uIdx = users.findIndex(u => String(u.id) === String(user.id));
-            if (uIdx === -1) return;
-
-            const rawLines = Array.isArray(users[uIdx].simLines) && users[uIdx].simLines.length
-                ? users[uIdx].simLines
-                : (users[uIdx].assignedNumbers || []).map(num => ({ phone: num, tariffName: users[uIdx].packageName || 'Abonament — Forest 5G', cardType: users[uIdx].cardType || 'eSIM', balance: 0 }));
-            const lines = normalizeSimLines(rawLines, users[uIdx].packageName || 'Abonament — Forest 5G', users[uIdx].cardType || 'eSIM');
-            const chosenLines = lines.filter(l => selectedUssdPhones.has(normalizePhone(l.phone)));
-
-            if (!chosenLines.length) {
-                if (fb) { fb.textContent = 'Zaznacz przynajmniej jeden numer telefonu, dla którego chcesz użyć kodu.'; fb.classList.remove('hidden'); }
+            const voucher = ussdVouchers.find(v => normalizeUssdCode(v.code) === normCode);
+            if (voucher) {
+                const usedSet = new Set((voucher.usedBy || []).map(x => String(x)));
+                if (voucher.mode === 'single' && usedSet.has(String(user.id))) {
+                    if (fb) { fb.textContent = `Kod doładowujący ${rawCode} został już wykorzystany na tym koncie.`; fb.classList.remove('hidden'); }
+                    return;
+                }
+                let appliedCount = 0;
+                for (const d of targetDigits) {
+                    const lIdx = lines.findIndex(l => normalizePhone(l.phone) === d);
+                    if (lIdx === -1) continue;
+                    const line = lines[lIdx];
+                    if (!isPrepaidTariffName(line.tariffName, line.mode) && normalizeAudience(voucher.audience) === 'prepaid') continue;
+                    line.balance = normalizeBalance(normalizeBalance(line.balance || 0) + normalizeBalance(voucher.amount || 0));
+                    line.topupBonuses = {
+                        gb: Number(line.topupBonuses?.gb || 0) + Number(voucher.bonusGb || 0),
+                        minutes: Number(line.topupBonuses?.minutes || 0) + Number(voucher.bonusMinutes || 0),
+                        sms: Number(line.topupBonuses?.sms || 0) + Number(voucher.bonusSms || 0)
+                    };
+                    lines[lIdx] = line;
+                    appliedCount += 1;
+                }
+                if (!appliedCount) { if (fb) { fb.textContent = 'Kod doładowujący pasuje tylko do numerów na kartę.'; fb.classList.remove('hidden'); } return; }
+                users[uIdx].simLines = lines;
+                setUsers(users);
+                if (voucher.mode === 'single') {
+                    voucher.usedBy = Array.from(new Set([...(voucher.usedBy || []), String(user.id)]));
+                    writeJson(VOUCHERS_KEY, ussdVouchers);
+                    try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
+                }
+                try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines }, { merge: true }); } catch (_) {}
+                document.getElementById('client-ussd-input').value = '';
+                renderPortal();
+                const msg = `Doładowano ${appliedCount} numer(y) kodem ${rawCode} (+${formatZl(voucher.amount || 0)}).`;
+                if (fb) { fb.textContent = msg; fb.classList.remove('hidden'); }
+                showUssdToast(msg);
                 return;
             }
 
-            showUssdToast('Dziękujemy za skorzystanie z usługi USSD/MMI. Twoje żądanie jest przetwarzane');
-            if (fb) { fb.textContent = 'Przetwarzanie kodu...'; fb.classList.remove('hidden'); }
+            const promo = ussdCodes.find(u => normalizeUssdCode(u.code) === normCode);
+            if (!promo) { if (fb) { fb.textContent = `Nie rozpoznano kodu ${rawCode}.`; fb.classList.remove('hidden'); } return; }
 
-            setTimeout(async () => {
-                // 1) SPRAWDŹ CZY TO KOD DOŁADOWUJĄCY
-                const voucher = ussdVouchers.find(v => normalizeUssdCode(v.code) === normCode);
-                if (voucher) {
-                    const usedBy = Array.isArray(voucher.usedBy) ? voucher.usedBy : [];
-                    if (voucher.mode !== 'multi' && usedBy.length > 0) {
-                        if (fb) fb.textContent = `Kod doładowujący ${rawCode} został już wykorzystany.`;
-                        return;
-                    }
-                    const targetLine = chosenLines.find(l => normalizeAudience(voucher.audience) === 'all' || isPrepaidTariffName(l.tariffName, l.mode));
-                    if (!targetLine) {
-                        if (fb) fb.textContent = `Kod doładowujący ${rawCode} dotyczy wyłącznie numerów na kartę.`;
-                        return;
-                    }
-                    const lIdx = lines.findIndex(l => normalizePhone(l.phone) === normalizePhone(targetLine.phone));
-                    if (lIdx === -1) return;
-
-                    const amount = normalizeBalance(voucher.amount || 0);
-                    const oldBal = normalizeBalance(lines[lIdx].balance || 0);
-                    const newBal = normalizeBalance(oldBal + amount);
-                    lines[lIdx].balance = newBal;
-
-                    users[uIdx].simLines = lines;
-                    const hist = Array.isArray(users[uIdx].topupHistory) ? [...users[uIdx].topupHistory] : [];
-                    hist.unshift({ code: voucher.code, amount, phone: lines[lIdx].phone, date: new Date().toLocaleString('pl-PL') });
-                    users[uIdx].topupHistory = hist;
-                    setUsers(users);
-
-                    voucher.usedBy = [...usedBy, { userId: user.id, phone: lines[lIdx].phone, at: new Date().toISOString() }];
-                    users[uIdx].localUpdatedAt = Date.now();
-                    setUsers(users);
-                    const vchRes = await saveUssdVouchers();
-                    let dbErrMsg = '';
-                    if (!vchRes.ok) dbErrMsg += ` [Firestore vouchers: ${vchRes.error}]`;
-                    try {
-                        await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist, localUpdatedAt: users[uIdx].localUpdatedAt }, { merge: true });
-                    } catch (err) {
-                        console.error('Błąd zapisu forest_users (doładowanie):', err);
-                        dbErrMsg += ` [Firestore user: ${err?.message || err}]`;
-                    }
-
-                    if (codeInput) codeInput.value = '';
-                    const msg = `Rozpoznano doładowanie! Numer ${lines[lIdx].phone} zasilony kwotą +${formatZl(amount)}. Nowy stan konta (widoczny w zakładce Usługi): ${formatZl(newBal)}.` + (dbErrMsg ? ` Uwaga: zapisano lokalnie, ale wystąpił błąd chmury:${dbErrMsg}` : '');
-                    showUssdToast(msg);
-                    if (fb) fb.textContent = msg;
-                    renderPortal();
-                    return;
+            const priceVal = getUssdPrice(promo);
+            const promos = Array.isArray(users[uIdx].ussdPromotions) ? [...users[uIdx].ussdPromotions] : [];
+            let appliedCount = 0;
+            for (const d of targetDigits) {
+                const lIdx = lines.findIndex(l => normalizePhone(l.phone) === d);
+                if (lIdx === -1) continue;
+                const line = lines[lIdx];
+                if (priceVal > 0) {
+                    if (!isPrepaidTariffName(line.tariffName, line.mode)) continue;
+                    const bal = normalizeBalance(line.balance || 0);
+                    if (bal < priceVal) continue;
+                    line.balance = normalizeBalance(bal - priceVal);
                 }
-
-                // 2) W PRZECIWNYM RAZIE SPRAWDŹ CZY TO PROMOCJA USSD
-                const matched = ussdCodes.find(u => normalizeUssdCode(u.code) === normCode);
-                if (!matched) {
-                    if (fb) fb.textContent = `Kod ${rawCode} nie został rozpoznany ani jako kod doładowujący, ani jako promocja USSD w sieci FOREST Mobile.`;
-                    return;
+                const numBon = parseNumericBenefit(promo.benefitValue);
+                if (numBon !== null) {
+                    line.topupBonuses = {
+                        gb: Number(line.topupBonuses?.gb || 0) + (promo.benefitType === 'internet' ? numBon : 0),
+                        minutes: Number(line.topupBonuses?.minutes || 0) + (promo.benefitType === 'minutes' ? numBon : 0),
+                        sms: Number(line.topupBonuses?.sms || 0) + (promo.benefitType === 'sms' ? numBon : 0)
+                    };
                 }
+                lines[lIdx] = line;
+                promos.push({ code: promo.code, label: promo.label, benefitType: promo.benefitType, benefitValue: promo.benefitValue, phone: line.phone, activatedAt: Date.now() });
+                appliedCount += 1;
+            }
+            if (!appliedCount) { if (fb) { fb.textContent = priceVal > 0 ? `Za mało środków na koncie (wymagane ${formatZl(priceVal)} na numerze na kartę).` : 'Nie udało się aktywować promocji dla zaznaczonych numerów.'; fb.classList.remove('hidden'); } return; }
 
-                const audience = normalizeAudience(matched.audience);
-                const eligible = [];
-                const skippedAudience = [];
-
-                for (const line of chosenLines) {
-                    const pricing = findTariffPricing(line.tariffName, line.mode);
-                    const lineMode = line.mode || pricing.mode;
-                    if (audience === 'all' || audience === lineMode) eligible.push(line);
-                    else skippedAudience.push(`${line.phone} (${pricing.modeLabel})`);
-                }
-
-                if (!eligible.length) {
-                    if (fb) fb.textContent = `Kod ${rawCode} dotyczy wyłącznie grupy: ${audienceLabel(audience)}. Pominięto: ${skippedAudience.join(', ')}.`;
-                    return;
-                }
-
-                const price = getUssdPrice(matched);
-                const promos = Array.isArray(users[uIdx].ussdPromotions) ? [...users[uIdx].ussdPromotions] : [];
-                const activatedPhones = [];
-                const skippedFunds = [];
-
-                for (const line of eligible) {
-                    const targetPhone = line.phone;
-                    const alreadyActive = promos.some(p => normalizeUssdCode(p.code) === normCode && String(p.phone || '') === String(targetPhone));
-                    if (alreadyActive) {
-                        activatedPhones.push(targetPhone);
-                        continue;
-                    }
-                    const lIdx = lines.findIndex(l => normalizePhone(l.phone) === normalizePhone(targetPhone));
-                    if (price > 0) {
-                        const currentBal = normalizeBalance(lines[lIdx]?.balance || 0);
-                        if (currentBal < price) {
-                            skippedFunds.push(`${targetPhone} (brakuje ${formatZl(price - currentBal)})`);
-                            continue;
-                        }
-                        lines[lIdx].balance = normalizeBalance(currentBal - price);
-                    }
-                    promos.push({
-                        code: matched.code,
-                        label: matched.label,
-                        benefitType: matched.benefitType,
-                        benefitValue: matched.benefitValue,
-                        phone: targetPhone,
-                        pricePaid: price,
-                        activatedAt: new Date().toISOString()
-                    });
-                    activatedPhones.push(targetPhone);
-                }
-
-                if (!activatedPhones.length && skippedFunds.length) {
-                    if (fb) fb.textContent = `Za mało środków na koncie dla pakietu ${matched.label} (${formatZl(price)}): ${skippedFunds.join(', ')}. Doładuj konto i spróbuj ponownie.`;
-                    return;
-                }
-
-                users[uIdx].simLines = lines;
-                users[uIdx].ussdPromotions = promos;
-                setUsers(users);
-                try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, ussdPromotions: promos }, { merge: true }); } catch (_) {}
-
-                if (codeInput) codeInput.value = '';
-                const feeNote = price > 0 ? ` Pobrano ${formatZl(price)} za numer.` : ' Promocja bezpłatna (0 zł).';
-                const skippedAudNote = skippedAudience.length ? ` Pominięto (inna grupa): ${skippedAudience.join(', ')}.` : '';
-                const skippedBalNote = skippedFunds.length ? ` Pominięto (brak środków): ${skippedFunds.join(', ')}.` : '';
-                const msg = `Aktywowano: ${matched.label} (${benefitTypeLabel(matched.benefitType)}: ${matched.benefitValue}) dla numerów: ${activatedPhones.join(', ')}.${feeNote}${skippedAudNote}${skippedBalNote}`;
-                showUssdToast(msg);
-                if (fb) fb.textContent = msg;
-                renderPortal();
-            }, 900);
+            users[uIdx].simLines = lines;
+            users[uIdx].ussdPromotions = promos;
+            setUsers(users);
+            try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, ussdPromotions: promos }, { merge: true }); } catch (_) {}
+            document.getElementById('client-ussd-input').value = '';
+            renderPortal();
+            const msg = `Aktywowano ${promo.label} (${promo.benefitValue}) na ${appliedCount} numerze/numerach.`;
+            if (fb) { fb.textContent = msg; fb.classList.remove('hidden'); }
+            showUssdToast(msg);
         });
 
-        function applyFooterToDom(data = footerData) {
-            const year = String(data?.year || new Date().getFullYear() || 2026).trim();
-            const text = String(data?.text || defaultFooterData.text).trim();
-            const extra = typeof data?.extra === 'string' ? data.extra.trim() : '';
-            document.querySelectorAll('[data-footer-year]').forEach(el => { el.textContent = year; });
-            document.querySelectorAll('[data-footer-text]').forEach(el => { el.textContent = text; });
-            document.querySelectorAll('[data-footer-extra]').forEach(el => { el.textContent = extra ? ` · ${extra}` : ''; });
+        function applyFooterToDom() {
+            const yearVal = String(footerData?.year || '2026').trim() || '2026';
+            const textVal = String(footerData?.text || 'FOREST Mobile. Wszelkie prawa zastrzeżone.').trim();
+            const extraVal = String(footerData?.extra || '').trim();
+            document.querySelectorAll('[data-footer-year]').forEach(el => { el.textContent = yearVal; });
+            document.querySelectorAll('[data-footer-text]').forEach(el => { el.textContent = textVal; });
+            document.querySelectorAll('[data-footer-extra]').forEach(el => { el.textContent = extraVal ? ` · ${extraVal}` : ''; });
             const preview = document.getElementById('admin-footer-preview');
-            if (preview) preview.textContent = `© ${year} ${text}${extra ? ` · ${extra}` : ''}`;
+            if (preview) preview.textContent = `© ${yearVal} ${textVal}${extraVal ? ` · ${extraVal}` : ''}`;
         }
-
-        function persistFooterData(data) {
-            footerData = {
-                year: String(data?.year || new Date().getFullYear() || 2026).trim(),
-                text: String(data?.text || defaultFooterData.text).trim(),
-                extra: String(data?.extra || '').trim()
-            };
-            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
-            writeJson(FOOTER_KEY, footerData, 60 * 60 * 24 * 365);
-            applyFooterToDom(footerData);
-        }
-
         function renderAdminFooterEditor() {
-            const yInp = document.getElementById('admin-footer-year');
-            const tInp = document.getElementById('admin-footer-text');
-            const eInp = document.getElementById('admin-footer-extra');
-            if (yInp) yInp.value = footerData.year || '';
-            if (tInp) tInp.value = footerData.text || '';
-            if (eInp) eInp.value = footerData.extra || '';
-            applyFooterToDom(footerData);
+            const yearInp = document.getElementById('admin-footer-year');
+            const textInp = document.getElementById('admin-footer-text');
+            const extraInp = document.getElementById('admin-footer-extra');
+            if (yearInp) yearInp.value = footerData.year || '2026';
+            if (textInp) textInp.value = footerData.text || 'FOREST Mobile. Wszelkie prawa zastrzeżone.';
+            if (extraInp) extraInp.value = footerData.extra || '';
+            applyFooterToDom();
         }
-
         ['admin-footer-year', 'admin-footer-text', 'admin-footer-extra'].forEach(id => {
             document.getElementById(id)?.addEventListener('input', () => {
-                const preview = document.getElementById('admin-footer-preview');
-                if (!preview) return;
-                const y = (document.getElementById('admin-footer-year')?.value || '').trim() || '2026';
-                const t = (document.getElementById('admin-footer-text')?.value || '').trim() || defaultFooterData.text;
-                const ex = (document.getElementById('admin-footer-extra')?.value || '').trim();
-                preview.textContent = `© ${y} ${t}${ex ? ` · ${ex}` : ''}`;
+                footerData = {
+                    year: (document.getElementById('admin-footer-year')?.value || '').trim() || '2026',
+                    text: (document.getElementById('admin-footer-text')?.value || '').trim() || 'FOREST Mobile. Wszelkie prawa zastrzeżone.',
+                    extra: (document.getElementById('admin-footer-extra')?.value || '').trim()
+                };
+                applyFooterToDom();
             });
         });
-
         document.getElementById('admin-footer-current-year-btn')?.addEventListener('click', () => {
-            const yInp = document.getElementById('admin-footer-year');
-            if (yInp) {
-                yInp.value = String(new Date().getFullYear() || 2026);
-                yInp.dispatchEvent(new Event('input'));
-            }
+            const y = String(new Date().getFullYear() || 2026);
+            const yearInp = document.getElementById('admin-footer-year');
+            if (yearInp) yearInp.value = y;
+            footerData.year = y;
+            applyFooterToDom();
         });
-
         document.getElementById('admin-footer-reset-btn')?.addEventListener('click', async () => {
             if (!isCurrentUserAdmin()) return;
-            persistFooterData(defaultFooterData);
+            footerData = { ...defaultFooterData };
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
+            writeJson(FOOTER_KEY, footerData);
+            try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
             renderAdminFooterEditor();
-            try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
-            const fb = document.getElementById('admin-footer-feedback');
-            if (fb) { fb.textContent = 'Przywrócono domyślną stopkę na wszystkich stronach.'; fb.classList.remove('hidden'); }
         });
-
         document.getElementById('admin-footer-form')?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (!isCurrentUserAdmin()) return;
-            const year = (document.getElementById('admin-footer-year')?.value || '').trim();
-            const text = (document.getElementById('admin-footer-text')?.value || '').trim();
-            const extra = (document.getElementById('admin-footer-extra')?.value || '').trim();
-            persistFooterData({ year, text, extra });
+            e.preventDefault(); if (!isCurrentUserAdmin()) return;
+            footerData = {
+                year: (document.getElementById('admin-footer-year')?.value || '').trim() || '2026',
+                text: (document.getElementById('admin-footer-text')?.value || '').trim() || 'FOREST Mobile. Wszelkie prawa zastrzeżone.',
+                extra: (document.getElementById('admin-footer-extra')?.value || '').trim()
+            };
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
+            writeJson(FOOTER_KEY, footerData);
             try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
-            const fb = document.getElementById('admin-footer-feedback');
-            if (fb) { fb.textContent = `Zapisano i opublikowano stopkę: © ${footerData.year} ${footerData.text}`; fb.classList.remove('hidden'); }
+            applyFooterToDom();
+            const fb = document.getElementById('admin-footer-feedback'); if (fb) { fb.textContent = 'Zapisano i opublikowano stopkę strony.'; fb.classList.remove('hidden'); }
         });
 
-        async function saveUssdVouchers() {
-            writeJson(VOUCHERS_KEY, ussdVouchers);
+        async function hydrateConfigFromFirestore() {
             try {
-                await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() });
-                return { ok: true };
-            } catch (err) {
-                console.error('Błąd zapisu forest_config/ussd_vouchers:', err);
-                return { ok: false, error: err?.message || String(err) };
-            }
+                const [offersSnap, addonsSnap, ussdSnap, vouchersSnap, invoicesSnap, footerSnap, bootSnap] = await Promise.all([
+                    getDoc(doc(db, 'forest_config', 'offers')),
+                    getDoc(doc(db, 'forest_config', 'addons')),
+                    getDoc(doc(db, 'forest_config', 'ussd')),
+                    getDoc(doc(db, 'forest_config', 'ussd_vouchers')),
+                    getDoc(doc(db, 'forest_config', 'invoices')),
+                    getDoc(doc(db, 'forest_config', 'footer')),
+                    getDoc(doc(db, 'forest_config', 'bootstrap'))
+                ]);
+                if (offersSnap.exists()) { const d = offersSnap.data(); if (d.postpaid && d.prepaid) { offerData = d; writeJson(OFFERS_KEY, offerData); } }
+                if (addonsSnap.exists() && Array.isArray(addonsSnap.data().items)) { addonsData = addonsSnap.data().items; writeJson(ADDONS_KEY, addonsData); }
+                if (ussdSnap.exists() && Array.isArray(ussdSnap.data().items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); }
+                if (vouchersSnap.exists() && Array.isArray(vouchersSnap.data().items)) { ussdVouchers = vouchersSnap.data().items; writeJson(VOUCHERS_KEY, ussdVouchers); }
+                if (invoicesSnap.exists() && Array.isArray(invoicesSnap.data().items)) { invoicesData = invoicesSnap.data().items; writeJson(INVOICES_KEY, invoicesData); }
+                if (footerSnap.exists()) { const d = footerSnap.data(); footerData = { year: d.year || defaultFooterData.year, text: d.text || defaultFooterData.text, extra: d.extra || '' }; try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {} writeJson(FOOTER_KEY, footerData); }
+                if (bootSnap.exists() && bootSnap.data().completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
+            } catch (_) {}
+            try {
+                const usersSnap = await getDocs(collection(db, 'forest_users'));
+                if (!usersSnap.empty) {
+                    const cloudUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    const localUsers = getUsers();
+                    const merged = new Map();
+                    for (const u of localUsers) merged.set(String(u.id), u);
+                    for (const u of cloudUsers) merged.set(String(u.id), { ...(merged.get(String(u.id)) || {}), ...u });
+                    setUsers(Array.from(merged.values()));
+                }
+            } catch (_) {}
         }
-
-        function resetVoucherForm() {
-            document.getElementById('admin-voucher-form')?.reset();
-            const idEl = document.getElementById('voucher-edit-id');
-            if (idEl) idEl.value = '';
-            const titleEl = document.getElementById('admin-voucher-form-title');
-            if (titleEl) titleEl.textContent = 'Baza kodów doładowujących (USSD / Doładowania)';
-            const subEl = document.getElementById('admin-voucher-submit-btn');
-            if (subEl) subEl.textContent = 'Zapisz kod doładowujący';
-            document.getElementById('admin-voucher-cancel-edit-btn')?.classList.add('hidden');
-        }
-        document.getElementById('admin-voucher-cancel-edit-btn')?.addEventListener('click', resetVoucherForm);
 
         function renderAdminVouchersEditor() {
-            const list = document.getElementById('admin-voucher-list');
-            if (!list) return;
-            list.innerHTML = ussdVouchers.length ? ussdVouchers.map((v, idx) => {
-                const usedCount = Array.isArray(v.usedBy) ? v.usedBy.length : 0;
-                const statusBadge = v.mode === 'multi'
-                    ? `Wielokrotny (${usedCount} użyć)`
-                    : (usedCount > 0 ? 'Wykorzystany' : 'Dostępny');
-                return `
-                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5">
-                        <div class="flex flex-wrap justify-between gap-2">
-                            <span class="font-mono font-bold text-white text-sm">${escapeHtml(v.code)}</span>
-                            <span class="px-2.5 py-0.5 rounded-full bg-white text-black font-bold">${escapeHtml(formatZl(v.amount))}</span>
-                        </div>
-                        <div class="text-neutral-300">${escapeHtml(v.label || 'Doładowanie konta')} · ${escapeHtml(audienceLabel(v.audience))} · <strong class="text-white">${escapeHtml(statusBadge)}</strong></div>
-                        <div class="flex gap-2 pt-2">
-                            <button type="button" data-voucher-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button>
-                            <button type="button" data-voucher-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button>
+            const list = document.getElementById('admin-voucher-list'); if (!list) return;
+            list.innerHTML = ussdVouchers.length ? ussdVouchers.map((v, idx) => `
+                <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5">
+                    <div class="flex flex-wrap justify-between gap-2">
+                        <span class="font-mono font-bold text-white text-sm">${escapeHtml(v.code)}</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">+${escapeHtml(formatZl(v.amount || 0))}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-white/10">${v.mode === 'multi' ? 'Wielokrotny' : 'Jednorazowy'}</span>
                         </div>
                     </div>
-                `;
-            }).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów doładowujących w bazie.</div>';
+                    <div class="text-neutral-200 font-semibold">${escapeHtml(v.label || 'Doładowanie')} · ${escapeHtml(audienceLabel(v.audience))}</div>
+                    <div class="text-neutral-400">Bonus: ${Number(v.bonusGb || 0)} GB · ${Number(v.bonusMinutes || 0)} min · ${Number(v.bonusSms || 0)} SMS/MMS · Użycia: ${(v.usedBy || []).length}</div>
+                    <div class="flex gap-2 pt-2">
+                        <button type="button" data-voucher-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button>
+                        <button type="button" data-voucher-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button>
+                    </div>
+                </div>
+            `).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów doładowujących.</div>';
 
             list.querySelectorAll('[data-voucher-edit]').forEach(btn => btn.addEventListener('click', () => {
-                const idx = Number(btn.dataset.voucherEdit);
-                const v = ussdVouchers[idx];
-                if (!v) return;
+                const idx = Number(btn.dataset.voucherEdit); const v = ussdVouchers[idx]; if (!v) return;
                 document.getElementById('voucher-edit-id').value = v.id || String(idx);
                 document.getElementById('voucher-code-input').value = v.code || '';
-                document.getElementById('voucher-amount-input').value = String(v.amount || '');
-                document.getElementById('voucher-audience-select').value = v.audience || 'prepaid';
-                document.getElementById('voucher-mode-select').value = v.mode || 'single';
+                document.getElementById('voucher-amount-input').value = String(v.amount ?? 0);
+                document.getElementById('voucher-audience-select').value = normalizeAudience(v.audience) === 'all' ? 'all' : 'prepaid';
+                document.getElementById('voucher-mode-select').value = v.mode === 'multi' ? 'multi' : 'single';
                 document.getElementById('voucher-label-input').value = v.label || '';
+                document.getElementById('voucher-bonus-gb').value = String(v.bonusGb ?? '');
+                document.getElementById('voucher-bonus-min').value = String(v.bonusMinutes ?? '');
+                document.getElementById('voucher-bonus-sms').value = String(v.bonusSms ?? '');
                 document.getElementById('admin-voucher-form-title').textContent = `Edytuj kod doładowujący: ${v.code}`;
-                document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz zmiany';
+                document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz zmiany kodu';
                 document.getElementById('admin-voucher-cancel-edit-btn')?.classList.remove('hidden');
             }));
-
             list.querySelectorAll('[data-voucher-del]').forEach(btn => btn.addEventListener('click', async () => {
-                ussdVouchers.splice(Number(btn.dataset.voucherDel), 1);
-                await saveUssdVouchers();
+                const idx = Number(btn.dataset.voucherDel); ussdVouchers.splice(idx, 1);
+                writeJson(VOUCHERS_KEY, ussdVouchers);
+                try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
                 renderAdminVouchersEditor();
             }));
         }
-
+        document.getElementById('admin-voucher-cancel-edit-btn')?.addEventListener('click', () => {
+            document.getElementById('admin-voucher-form')?.reset();
+            document.getElementById('voucher-edit-id').value = '';
+            document.getElementById('admin-voucher-form-title').textContent = 'Baza kodów doładowujących (USSD / Doładowania)';
+            document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz kod doładowujący';
+            document.getElementById('admin-voucher-cancel-edit-btn')?.classList.add('hidden');
+        });
         document.getElementById('admin-voucher-form')?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (!isCurrentUserAdmin()) return;
+            e.preventDefault(); if (!isCurrentUserAdmin()) return;
             const editId = document.getElementById('voucher-edit-id').value.trim();
-            const code = document.getElementById('voucher-code-input').value.trim();
-            const amount = normalizeBalance(document.getElementById('voucher-amount-input').value || 0);
-            const audience = document.getElementById('voucher-audience-select').value || 'prepaid';
-            const mode = document.getElementById('voucher-mode-select').value || 'single';
-            const label = document.getElementById('voucher-label-input').value.trim() || `Doładowanie ${formatZl(amount)}`;
-            const fb = document.getElementById('admin-voucher-feedback');
-
+            const record = {
+                code: document.getElementById('voucher-code-input').value.trim(),
+                amount: normalizeBalance(document.getElementById('voucher-amount-input').value || 0),
+                audience: normalizeAudience(document.getElementById('voucher-audience-select').value) === 'all' ? 'all' : 'prepaid',
+                mode: document.getElementById('voucher-mode-select').value === 'multi' ? 'multi' : 'single',
+                label: document.getElementById('voucher-label-input').value.trim() || 'Doładowanie na kartę',
+                bonusGb: Number(document.getElementById('voucher-bonus-gb').value || 0) || 0,
+                bonusMinutes: Number(document.getElementById('voucher-bonus-min').value || 0) || 0,
+                bonusSms: Number(document.getElementById('voucher-bonus-sms').value || 0) || 0
+            };
             if (editId) {
                 const idx = ussdVouchers.findIndex((v, i) => String(v.id || i) === editId);
-                if (idx >= 0) ussdVouchers[idx] = { ...ussdVouchers[idx], code, amount, audience, mode, label };
-                if (fb) { fb.textContent = `Zaktualizowano kod doładowujący ${code}.`; fb.classList.remove('hidden'); }
+                if (idx >= 0) ussdVouchers[idx] = { ...ussdVouchers[idx], ...record };
             } else {
-                ussdVouchers.push({ id: `vch_${Date.now()}`, code, amount, audience, mode, label, usedBy: [] });
-                if (fb) { fb.textContent = `Dodano kod doładowujący ${code} (${formatZl(amount)}).`; fb.classList.remove('hidden'); }
+                ussdVouchers.push({ id: `vouch_${Date.now()}`, ...record, usedBy: [] });
             }
-            await saveUssdVouchers();
-            resetVoucherForm();
+            writeJson(VOUCHERS_KEY, ussdVouchers);
+            try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
+            document.getElementById('admin-voucher-form')?.reset();
+            document.getElementById('voucher-edit-id').value = '';
+            document.getElementById('admin-voucher-cancel-edit-btn')?.classList.add('hidden');
             renderAdminVouchersEditor();
+            const fb = document.getElementById('admin-voucher-feedback'); if (fb) { fb.textContent = `Zapisano kod doładowujący ${record.code}.`; fb.classList.remove('hidden'); }
         });
 
-        async function syncFromFirestore() {
-            try {
-                const [bootSnap, usersSnap, offersSnap, addonsSnap, ussdSnap, vouchersSnap, invSnap, footerSnap] = await Promise.all([
-                    getDoc(doc(db, 'forest_config', 'bootstrap')), getDocs(collection(db, 'forest_users')),
-                    getDoc(doc(db, 'forest_config', 'offers')), getDoc(doc(db, 'forest_config', 'addons')),
-                    getDoc(doc(db, 'forest_config', 'ussd')), getDoc(doc(db, 'forest_config', 'ussd_vouchers')),
-                    getDoc(doc(db, 'forest_config', 'invoices')), getDoc(doc(db, 'forest_config', 'footer'))
-                ]);
-                if (bootSnap.exists() && bootSnap.data()?.completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
-                if (!usersSnap.empty) {
-                    const localUsers = getUsers();
-                    const localById = new Map(localUsers.map(u => [String(u.id), u]));
-                    const remoteUsers = usersSnap.docs.map(d => {
-                        const remote = { id: d.id, ...d.data() };
-                        const local = localById.get(String(d.id));
-                        if (local && (Number(local.localUpdatedAt || 0) > Number(remote.localUpdatedAt || 0))) {
-                            return { ...remote, simLines: local.simLines, topupHistory: local.topupHistory, ussdPromotions: local.ussdPromotions, localUpdatedAt: local.localUpdatedAt };
-                        }
-                        return remote;
-                    });
-                    setUsers(remoteUsers); if (remoteUsers.length > 0) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
-                }
-                if (offersSnap.exists()) { const d = offersSnap.data(); if (Array.isArray(d?.postpaid) && Array.isArray(d?.prepaid)) { offerData = d; writeJson(OFFERS_KEY, offerData); renderOffers(); } }
-                if (addonsSnap.exists() && Array.isArray(addonsSnap.data()?.items)) { addonsData = addonsSnap.data().items; writeJson(ADDONS_KEY, addonsData); }
-                if (ussdSnap.exists() && Array.isArray(ussdSnap.data()?.items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); }
-                if (vouchersSnap.exists() && Array.isArray(vouchersSnap.data()?.items)) { ussdVouchers = vouchersSnap.data().items; writeJson(VOUCHERS_KEY, ussdVouchers); }
-                if (invSnap.exists() && Array.isArray(invSnap.data()?.items)) { invoicesData = invSnap.data().items; writeJson(INVOICES_KEY, invoicesData); }
-                if (footerSnap.exists()) { persistFooterData(footerSnap.data()); }
-            } catch (_) {}
-            syncAuthViewMode(); renderPortal(); applyRouteView();
-        }
-
-        initCookieBanner(); renderOffers(); renderCart(); syncAuthViewMode(); applyFooterToDom(footerData); applyRouteView(); syncFromFirestore();
+        initCookieBanner();
+        renderOffers();
+        renderCart();
+        syncAuthViewMode();
+        applyFooterToDom();
+        applyRouteView();
+        hydrateConfigFromFirestore().then(() => {
+            renderOffers();
+            applyFooterToDom();
+            applyRouteView();
+            startMessagesRealtimeListener();
+        });
     </script>
 </body>
 </html>

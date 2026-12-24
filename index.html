@@ -425,14 +425,15 @@
 
             <div id="tab-services" class="portal-pane space-y-6"></div>
 
+            <!-- JEDNO WSPÓLNE POLE USSD + DOŁADOWANIA -->
             <div id="tab-ussd" class="portal-pane hidden space-y-6">
                 <form id="client-ussd-form" class="forest-card rounded-3xl p-6 space-y-4">
                     <div>
-                        <h3 class="text-xl font-bold">Wpisz kod USSD</h3>
-                        <p class="text-xs text-neutral-400 mt-1">Aktywuj promocje GB, pakiety SMS/MMS, minuty lub usługi dodane przez administratora sieci — możesz zaznaczyć jeden lub kilka numerów.</p>
+                        <h3 class="text-xl font-bold">Kod USSD lub kod doładowujący</h3>
+                        <p class="text-xs text-neutral-400 mt-1">Wszystko w jednym miejscu — wpisz kod promocji USSD (dodatkowe GB, minuty, SMS/MMS) albo kod doładowujący dla numeru na kartę. System automatycznie rozpozna rodzaj kodu. Płatne pakiety są pobierane ze środków na koncie.</p>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-3">
-                        <input type="text" id="client-ussd-input" required placeholder="Np. *111*1219*1#" class="flex-1 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white font-mono">
+                        <input type="text" id="client-ussd-input" required placeholder="Np. *111*1219*1# (promocja) lub *123*4567# (doładowanie)" class="flex-1 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white font-mono">
                         <button type="submit" id="client-ussd-submit" class="px-8 py-3.5 rounded-full bg-white text-black text-sm font-semibold hover:bg-neutral-200 transition-colors inline-flex items-center justify-center gap-2">
                             <span class="material-symbols-rounded text-[18px]">send</span>
                             Wyślij
@@ -442,7 +443,7 @@
                     <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="text-xs font-semibold uppercase tracking-wider text-neutral-300">
-                                Numery, dla których chcesz aktywować usługę <span id="ussd-selected-count" class="ml-1 text-white">(0 zaznaczono)</span>
+                                Wybierz numery dla kodu <span id="ussd-selected-count" class="ml-1 text-white">(0 zaznaczono)</span>
                             </div>
                             <div class="flex items-center gap-3 text-xs">
                                 <button type="button" id="ussd-select-all-btn" class="text-neutral-300 hover:text-white underline">Zaznacz wszystkie</button>
@@ -453,24 +454,6 @@
                     </div>
 
                     <div id="client-ussd-feedback" class="hidden p-3.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white"></div>
-                </form>
-
-                <!-- DOŁADOWANIE NUMERU NA KARTĘ (ZAKŁADKA USSD) -->
-                <form id="client-voucher-form" class="forest-card rounded-3xl p-6 space-y-4">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h3 class="text-xl font-bold">Doładuj numer na kartę (kod doładowujący)</h3>
-                            <p class="text-xs text-neutral-400 mt-1">Wpisz kod doładowujący dodany przez administratora w bazie USSD, aby zasilić stan konta wybranego numeru na kartę.</p>
-                        </div>
-
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <select id="client-voucher-phone-select" class="sm:col-span-5 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white"></select>
-                        <input type="text" id="client-voucher-input" required placeholder="Wpisz kod doładowujący (np. *123*4567#)" class="sm:col-span-5 px-4 py-3.5 rounded-xl bg-black border border-white/15 text-sm text-white font-mono">
-                        <button type="submit" class="sm:col-span-2 px-6 py-3.5 rounded-full bg-white text-black text-sm font-semibold hover:bg-neutral-200 transition-colors">Doładuj</button>
-                    </div>
-                    <div id="client-voucher-feedback" class="hidden p-3.5 rounded-2xl bg-white/10 border border-white/20 text-xs text-white"></div>
-                    <div id="client-topup-history" class="space-y-2 pt-2"></div>
                 </form>
 
                 <div class="forest-card rounded-3xl p-6 space-y-3">
@@ -677,12 +660,12 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h2 id="admin-ussd-form-title" class="text-xl font-bold">Dodaj kod USSD dla klientów</h2>
-                            <p class="text-xs text-neutral-400">Wybierz grupę docelową, rodzaj promocji/usługi oraz wartość (np. GB, SMS/MMS, minuty).</p>
+                            <p class="text-xs text-neutral-400">Ustal grupę docelową, rodzaj pakietu (GB, SMS/MMS, minuty) oraz czy promocja jest <strong class="text-white">bezpłatna</strong> czy <strong class="text-white">płatna</strong> ze środków na koncie.</p>
                         </div>
                         <button type="button" id="admin-ussd-cancel-edit-btn" class="hidden px-3.5 py-1.5 rounded-full border border-white/20 text-xs hover:bg-white/10">Anuluj edycję</button>
                     </div>
                     <input type="hidden" id="ussd-edit-id">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <input type="text" id="ussd-code-input" required placeholder="Kod (np. *111*1219*1#)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm font-mono">
                         <select id="ussd-audience-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                             <option value="all">Wszyscy klienci sieci</option>
@@ -695,8 +678,15 @@
                             <option value="minutes">Minuty głosowe</option>
                             <option value="service">Inna usługa</option>
                         </select>
-                        <input type="text" id="ussd-benefit-value" required placeholder="Wartość (np. 50 GB, 500 SMS/MMS, 200 min)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <input type="text" id="ussd-benefit-value" required placeholder="Wartość (np. 50 GB, 500 SMS/MMS)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <input type="text" id="ussd-label-input" required placeholder="Nazwa promocji" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <select id="ussd-pricing-type" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                            <option value="free">Bezpłatna (0 zł)</option>
+                            <option value="paid">Płatna (ze środków na koncie)</option>
+                        </select>
+                        <input type="number" id="ussd-price-input" min="0" step="0.01" placeholder="Cena w zł (np. 15.00)" class="hidden px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                     </div>
                     <button type="submit" id="admin-ussd-submit-btn" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Zapisz kod USSD</button>
                     <div id="admin-ussd-feedback" class="hidden text-xs text-neutral-200"></div>
@@ -712,14 +702,14 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h2 id="admin-voucher-form-title" class="text-xl font-bold">Baza kodów doładowujących (USSD / Doładowania)</h2>
-                            <p class="text-xs text-neutral-400">Uzupełniaj kody doładowujące dla numerów na kartę. Klient użyje ich w zakładce USSD w Panelu Klienta, aby zwiększyć stan konta.</p>
+                            <p class="text-xs text-neutral-400">Uzupełniaj kody doładowujące dla numerów na kartę. Klient wpisze je w tym samym polu USSD co kody promocyjne.</p>
                         </div>
                         <button type="button" id="admin-voucher-cancel-edit-btn" class="hidden px-3.5 py-1.5 rounded-full border border-white/20 text-xs hover:bg-white/10">Anuluj edycję</button>
                     </div>
                     <input type="hidden" id="voucher-edit-id">
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                         <input type="text" id="voucher-code-input" required placeholder="Kod (np. *123*4567#)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm font-mono">
-                        <input type="number" id="voucher-amount-input" required min="1" step="0.01" placeholder="Kwota (zł, np. 50)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
+                        <input type="number" id="voucher-amount-input" required min="0.01" step="0.01" placeholder="Kwota (zł, np. 50)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                         <select id="voucher-audience-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm">
                             <option value="prepaid">Tylko na kartę</option>
                             <option value="all">Wszyscy klienci</option>
@@ -1135,6 +1125,17 @@
             try { setCookie(key, JSON.stringify(val), maxAgeSeconds); } catch (_) {}
         }
 
+        function normalizeBalance(val) {
+            const num = Number(String(val ?? 0).replace(',', '.'));
+            if (!Number.isFinite(num)) return 0;
+            return Math.round(num * 100) / 100;
+        }
+
+        function formatZl(amount) {
+            const num = normalizeBalance(amount);
+            return `${num.toFixed(2).replace('.', ',')} zł`;
+        }
+
         const defaultOfferData = {
             postpaid: [
                 {
@@ -1185,11 +1186,9 @@
             { id: 'care', name: 'Ochrona ekranu (Forest Care)', techs: ['2G', '3G', '4G LTE', '5G'], desc: 'Ubezpieczenie wyświetlacza smartfona', price: '12 zł / mies.' }
         ];
 
-        const defaultUssdCodes = [];
-
         let offerData = readJson(OFFERS_KEY, defaultOfferData);
         let addonsData = readJson(ADDONS_KEY, defaultAddons);
-        let ussdCodes = readJson(USSD_KEY, defaultUssdCodes);
+        let ussdCodes = readJson(USSD_KEY, []);
         let ussdVouchers = readJson(VOUCHERS_KEY, []);
         const defaultFooterData = { year: String(new Date().getFullYear() || 2026), text: 'FOREST Mobile. Wszelkie prawa zastrzeżone.', extra: '' };
         let footerData = (() => {
@@ -1259,6 +1258,12 @@
             if (type === 'sms') return 'SMS / MMS';
             if (type === 'minutes') return 'Minuty głosowe';
             return 'Inna usługa';
+        }
+
+        function getUssdPrice(u) {
+            if (!u) return 0;
+            if (u.isPaid === true || u.pricingType === 'paid') return normalizeBalance(u.price || 0);
+            return normalizeBalance(u.price || 0) > 0 && u.isPaid !== false && u.pricingType !== 'free' ? normalizeBalance(u.price) : 0;
         }
 
         function parseAllowanceFromPlan(plan, fallbackDefault) {
@@ -1423,7 +1428,7 @@
                     cardType: (typeof item === 'object' && item?.cardType) ? item.cardType : fallbackCardType,
                     mode: entry.mode,
                     puk: existingPuk || generatePukCode(),
-                    balance: (typeof item === 'object' && item?.balance !== undefined && item?.balance !== null && !Number.isNaN(Number(item.balance))) ? Number(item.balance) : 0
+                    balance: (typeof item === 'object' && item?.balance !== undefined && item?.balance !== null) ? normalizeBalance(item.balance) : 0
                 });
             }
             return result;
@@ -1433,8 +1438,8 @@
             const parts = String(rawInput || '').split(',').map(s => s.trim()).filter(Boolean);
             const parsed = parts.map(part => {
                 const colonIdx = part.indexOf(':');
-                if (colonIdx > -1) return { tariffName: part.slice(0, colonIdx).trim() || fallbackTariff, phone: part.slice(colonIdx + 1).trim(), cardType: fallbackCardType, puk: generatePukCode() };
-                return { phone: part, tariffName: fallbackTariff, cardType: fallbackCardType, puk: generatePukCode() };
+                if (colonIdx > -1) return { tariffName: part.slice(0, colonIdx).trim() || fallbackTariff, phone: part.slice(colonIdx + 1).trim(), cardType: fallbackCardType, puk: generatePukCode(), balance: 0 };
+                return { phone: part, tariffName: fallbackTariff, cardType: fallbackCardType, puk: generatePukCode(), balance: 0 };
             });
             return normalizeSimLines(parsed, fallbackTariff, fallbackCardType);
         }
@@ -1442,15 +1447,16 @@
         function renderClientSimRows(lines = []) {
             const container = document.getElementById('client-sim-rows');
             if (!container) return;
-            const rows = lines.length ? lines : [{ phone: '', tariffName: 'Abonament — Forest 5G', cardType: 'eSIM', puk: generatePukCode() }];
+            const rows = lines.length ? lines : [{ phone: '', tariffName: 'Abonament — Forest 5G', cardType: 'eSIM', puk: generatePukCode(), balance: 0 }];
 
             container.innerHTML = rows.map((row, idx) => {
                 const entry = resolveCatalogEntry(row.tariffName, row.mode);
                 const tariffOpts = TARIFF_CATALOG.map(t => `<option value="${escapeHtml(t.value)}" ${entry.value === t.value ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('');
                 const cardOpts = CARD_OPTIONS.map(c => `<option value="${escapeHtml(c)}" ${row.cardType === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
                 const pukVal = String(row.puk || '').replace(/\D+/g, '') || generatePukCode();
+                const balVal = normalizeBalance(row.balance || 0);
                 return `
-                    <div class="client-sim-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center" data-sim-row="${idx}">
+                    <div class="client-sim-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center" data-sim-row="${idx}" data-row-balance="${balVal}">
                         <select class="sim-row-tariff sm:col-span-4 px-3 py-2.5 rounded-xl bg-[#0e0e0e] border border-white/15 text-xs text-white">${tariffOpts}</select>
                         <select class="sim-row-card sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#0e0e0e] border border-white/15 text-xs text-white">${cardOpts}</select>
                         <input type="tel" class="sim-row-phone sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#0e0e0e] border border-white/15 text-xs text-white" value="${escapeHtml(row.phone || '')}" placeholder="Numer (np. 501 222 333)">
@@ -1484,14 +1490,21 @@
             });
         }
 
-        function collectClientSimLinesFromForm(fallbackTariff = 'Abonament — Forest 5G', fallbackCardType = 'eSIM') {
+        function collectClientSimLinesFromForm(fallbackTariff = 'Abonament — Forest 5G', fallbackCardType = 'eSIM', existingLines = []) {
+            const existingMap = new Map((existingLines || []).map(l => [normalizePhone(l.phone), normalizeBalance(l.balance || 0)]));
             const rows = Array.from(document.querySelectorAll('#client-sim-rows .client-sim-row'));
-            const fromRows = rows.map(row => ({
-                tariffName: row.querySelector('.sim-row-tariff')?.value || fallbackTariff,
-                cardType: row.querySelector('.sim-row-card')?.value || fallbackCardType,
-                phone: row.querySelector('.sim-row-phone')?.value.trim() || '',
-                puk: (row.querySelector('.sim-row-puk')?.value || '').replace(/\D+/g, '') || generatePukCode()
-            })).filter(r => normalizePhone(r.phone));
+            const fromRows = rows.map(row => {
+                const phone = row.querySelector('.sim-row-phone')?.value.trim() || '';
+                const digits = normalizePhone(phone);
+                const rowBal = row.dataset.rowBalance !== undefined ? normalizeBalance(row.dataset.rowBalance) : (existingMap.get(digits) || 0);
+                return {
+                    tariffName: row.querySelector('.sim-row-tariff')?.value || fallbackTariff,
+                    cardType: row.querySelector('.sim-row-card')?.value || fallbackCardType,
+                    phone,
+                    puk: (row.querySelector('.sim-row-puk')?.value || '').replace(/\D+/g, '') || generatePukCode(),
+                    balance: existingMap.has(digits) ? existingMap.get(digits) : rowBal
+                };
+            }).filter(r => normalizePhone(r.phone));
 
             const extraRaw = document.getElementById('client-assigned-numbers')?.value.trim() || '';
             const fromText = extraRaw ? parseSimLinesInput(extraRaw, fallbackTariff, fallbackCardType) : [];
@@ -1797,7 +1810,7 @@
             const pane = btn.dataset.adminPane;
             if (pane === 'admin-orders') renderAdminOrdersList();
             if (pane === 'admin-prices') renderAdminTariffsEditor();
-            if (pane === 'admin-ussd') renderAdminUssdEditor();
+            if (pane === 'admin-ussd') { renderAdminUssdEditor(); renderAdminVouchersEditor(); }
             if (pane === 'admin-invoices') renderAdminInvoicesEditor();
             if (pane === 'admin-addons') renderAdminAddonsEditor();
             if (pane === 'admin-clients') renderAdminClientsList();
@@ -2045,6 +2058,17 @@
             renderOffers(); renderAdminTariffsEditor(); renderPortal();
         });
 
+        function syncUssdPricingField() {
+            const pType = document.getElementById('ussd-pricing-type')?.value || 'free';
+            const pInput = document.getElementById('ussd-price-input');
+            if (!pInput) return;
+            const isPaid = pType === 'paid';
+            pInput.classList.toggle('hidden', !isPaid);
+            pInput.required = isPaid;
+            if (!isPaid) pInput.value = '';
+        }
+        document.getElementById('ussd-pricing-type')?.addEventListener('change', syncUssdPricingField);
+
         async function saveUssdCodes() {
             writeJson(USSD_KEY, ussdCodes);
             try { await setDoc(doc(db, 'forest_config', 'ussd'), { items: ussdCodes, updatedAt: serverTimestamp() }); } catch (_) {}
@@ -2052,6 +2076,8 @@
         function resetUssdForm() {
             document.getElementById('admin-ussd-form')?.reset();
             document.getElementById('ussd-edit-id').value = '';
+            document.getElementById('ussd-pricing-type').value = 'free';
+            syncUssdPricingField();
             document.getElementById('admin-ussd-form-title').textContent = 'Dodaj kod USSD dla klientów';
             document.getElementById('admin-ussd-submit-btn').textContent = 'Zapisz kod USSD';
             document.getElementById('admin-ussd-cancel-edit-btn')?.classList.add('hidden');
@@ -2060,27 +2086,43 @@
 
         function renderAdminUssdEditor() {
             const list = document.getElementById('admin-ussd-list'); if (!list) return;
-            list.innerHTML = ussdCodes.length ? ussdCodes.map((u, idx) => `
-                <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5">
-                    <div class="flex justify-between gap-2"><span class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</span><span class="px-2.5 py-0.5 rounded-full bg-white/10">${escapeHtml(audienceLabel(u.audience))}</span></div>
-                    <div class="text-neutral-200 font-semibold">${escapeHtml(u.label)} · ${escapeHtml(benefitTypeLabel(u.benefitType))}: <span class="text-white">${escapeHtml(u.benefitValue)}</span></div>
-                    <div class="flex gap-2 pt-2">
-                        <button type="button" data-ussd-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button>
-                        <button type="button" data-ussd-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button>
+            list.innerHTML = ussdCodes.length ? ussdCodes.map((u, idx) => {
+                const priceVal = getUssdPrice(u);
+                const priceBadge = priceVal > 0
+                    ? `<span class="px-2.5 py-0.5 rounded-full bg-white text-black font-bold">${escapeHtml(formatZl(priceVal))}</span>`
+                    : `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">Bezpłatna</span>`;
+                return `
+                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5">
+                        <div class="flex flex-wrap justify-between gap-2">
+                            <span class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</span>
+                            <div class="flex items-center gap-1.5">
+                                ${priceBadge}
+                                <span class="px-2.5 py-0.5 rounded-full bg-white/10">${escapeHtml(audienceLabel(u.audience))}</span>
+                            </div>
+                        </div>
+                        <div class="text-neutral-200 font-semibold">${escapeHtml(u.label)} · ${escapeHtml(benefitTypeLabel(u.benefitType))}: <span class="text-white">${escapeHtml(u.benefitValue)}</span></div>
+                        <div class="flex gap-2 pt-2">
+                            <button type="button" data-ussd-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button>
+                            <button type="button" data-ussd-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button>
+                        </div>
                     </div>
-                </div>
-            `).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów USSD.</div>';
+                `;
+            }).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów USSD.</div>';
 
             list.querySelectorAll('[data-ussd-edit]').forEach(btn => btn.addEventListener('click', () => {
                 const idx = Number(btn.dataset.ussdEdit);
                 const u = ussdCodes[idx];
                 if (!u) return;
+                const priceVal = getUssdPrice(u);
                 document.getElementById('ussd-edit-id').value = u.id || String(idx);
                 document.getElementById('ussd-code-input').value = u.code || '';
                 document.getElementById('ussd-audience-select').value = normalizeAudience(u.audience);
                 document.getElementById('ussd-benefit-type').value = u.benefitType || 'internet';
                 document.getElementById('ussd-benefit-value').value = u.benefitValue || '';
                 document.getElementById('ussd-label-input').value = u.label || '';
+                document.getElementById('ussd-pricing-type').value = priceVal > 0 ? 'paid' : 'free';
+                syncUssdPricingField();
+                if (priceVal > 0) document.getElementById('ussd-price-input').value = String(priceVal);
                 document.getElementById('admin-ussd-form-title').textContent = `Edytuj kod USSD: ${u.code}`;
                 document.getElementById('admin-ussd-submit-btn').textContent = 'Zapisz zmiany kodu';
                 document.getElementById('admin-ussd-cancel-edit-btn')?.classList.remove('hidden');
@@ -2103,15 +2145,19 @@
             const benefitType = document.getElementById('ussd-benefit-type').value;
             const benefitValue = document.getElementById('ussd-benefit-value').value.trim();
             const label = document.getElementById('ussd-label-input').value.trim();
+            const pricingType = document.getElementById('ussd-pricing-type').value === 'paid' ? 'paid' : 'free';
+            const price = pricingType === 'paid' ? normalizeBalance(document.getElementById('ussd-price-input').value || 0) : 0;
+            const isPaid = pricingType === 'paid' && price > 0;
 
             const fb = document.getElementById('admin-ussd-feedback');
+            const record = { code, audience, benefitType, benefitValue, label, pricingType: isPaid ? 'paid' : 'free', isPaid, price: isPaid ? price : 0 };
             if (editId) {
                 const idx = ussdCodes.findIndex((u, i) => String(u.id || i) === editId);
-                if (idx >= 0) ussdCodes[idx] = { ...ussdCodes[idx], code, audience, benefitType, benefitValue, label };
-                if (fb) { fb.textContent = `Zaktualizowano kod USSD ${code}.`; fb.classList.remove('hidden'); }
+                if (idx >= 0) ussdCodes[idx] = { ...ussdCodes[idx], ...record };
+                if (fb) { fb.textContent = `Zaktualizowano kod USSD ${code} (${isPaid ? formatZl(price) : 'Bezpłatna'}).`; fb.classList.remove('hidden'); }
             } else {
-                ussdCodes.push({ id: `ussd_${Date.now()}`, code, audience, benefitType, benefitValue, label });
-                if (fb) { fb.textContent = `Dodano kod USSD ${code}.`; fb.classList.remove('hidden'); }
+                ussdCodes.push({ id: `ussd_${Date.now()}`, ...record });
+                if (fb) { fb.textContent = `Dodano kod USSD ${code} (${isPaid ? formatZl(price) : 'Bezpłatna'}).`; fb.classList.remove('hidden'); }
             }
             await saveUssdCodes(); resetUssdForm(); renderAdminUssdEditor(); renderPortal();
         });
@@ -2161,7 +2207,14 @@
         });
 
         function downloadInvoiceFile(inv, clientName) {
-            const content = `FOREST MOBILE — FAKTURA VAT\nNumer: ${inv.number}\nData wystawienia: ${inv.date}\nKlient: ${clientName}\nOpis: ${inv.desc}\nKwota: ${inv.amount}\nStatus: ${inv.status}\n`;
+            const content = `FOREST MOBILE — FAKTURA VAT
+Numer: ${inv.number}
+Data wystawienia: ${inv.date}
+Klient: ${clientName}
+Opis: ${inv.desc}
+Kwota: ${inv.amount}
+Status: ${inv.status}
+`;
             const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -2211,9 +2264,10 @@
                 tariffName: row.querySelector('.sim-row-tariff')?.value || 'Abonament — Forest 5G',
                 cardType: row.querySelector('.sim-row-card')?.value || 'eSIM',
                 phone: row.querySelector('.sim-row-phone')?.value || '',
-                puk: row.querySelector('.sim-row-puk')?.value || generatePukCode()
+                puk: row.querySelector('.sim-row-puk')?.value || generatePukCode(),
+                balance: normalizeBalance(row.dataset.rowBalance || 0)
             }));
-            current.push({ tariffName: 'Na kartę — Forest Start', cardType: 'eSIM', phone: '', puk: generatePukCode() });
+            current.push({ tariffName: 'Na kartę — Forest Start', cardType: 'eSIM', phone: '', puk: generatePukCode(), balance: 0 });
             renderClientSimRows(current);
         });
         document.getElementById('admin-client-reset-btn')?.addEventListener('click', () => openAddClientModal(true));
@@ -2237,7 +2291,7 @@
                 </div>
                 <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-2">
                     <div class="font-bold text-white uppercase tracking-wider text-[11px]">Przypisane numery i kody PUK</div>
-                    ${lines.length ? lines.map(l => `<div class="flex justify-between py-1 border-b border-white/10 last:border-0"><span><strong class="text-white">${escapeHtml(l.phone)}</strong> · ${escapeHtml(l.tariffName)} (${escapeHtml(l.cardType)})</span><span class="font-mono text-white">PUK: ${escapeHtml(l.puk)}</span></div>`).join('') : '<div class="text-neutral-400">Brak numerów.</div>'}
+                    ${lines.length ? lines.map(l => `<div class="flex justify-between py-1 border-b border-white/10 last:border-0"><span><strong class="text-white">${escapeHtml(l.phone)}</strong> · ${escapeHtml(l.tariffName)} (${escapeHtml(l.cardType)})${isPrepaidTariffName(l.tariffName, l.mode) ? ` · <span class="text-emerald-300 font-mono">Saldo: ${escapeHtml(formatZl(l.balance))}</span>` : ''}</span><span class="font-mono text-white">PUK: ${escapeHtml(l.puk)}</span></div>`).join('') : '<div class="text-neutral-400">Brak numerów.</div>'}
                 </div>
                 <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-2">
                     <div class="font-bold text-white uppercase tracking-wider text-[11px]">Przypisane promocje i usługi USSD/MMI</div>
@@ -2302,13 +2356,13 @@
             if (!parsed) { if (fb) { fb.textContent = 'Nieprawidłowy numer PESEL — nie udało się rozpoznać daty urodzenia.'; fb.classList.remove('hidden'); } return; }
             const editId = document.getElementById('client-edit-id').value.trim(); const name = document.getElementById('client-fullname').value.trim(); const gender = document.getElementById('client-gender').value || parsed.gender;
             const birthDate = parsed.birthDate; const address = document.getElementById('client-address').value.trim(); const phone = document.getElementById('client-login-phone').value.trim(); const password = document.getElementById('client-password').value.trim();
-            const simLines = collectClientSimLinesFromForm('Abonament — Forest 5G', 'eSIM');
+            const users = getUsers(); const id = editId || `cli_${Date.now()}`;
+            const existing = users.find(u => String(u.id) === String(id));
+            const simLines = collectClientSimLinesFromForm('Abonament — Forest 5G', 'eSIM', existing?.simLines || []);
             const packageName = simLines[0]?.tariffName || 'Abonament — Forest 5G';
             const cardType = simLines[0]?.cardType || 'eSIM';
             const assignedNumbers = simLines.map(l => l.phone);
-            const users = getUsers(); const id = editId || `cli_${Date.now()}`;
-            const existing = users.find(u => String(u.id) === String(id));
-            const record = { id, name, login: normalizePhone(phone), email: existing?.email || '', phone, phoneDigits: normalizePhone(phone), password, role: 'CLIENT', pesel, gender, birthDate, address, assignedNumbers, simLines, packageName, cardType, ussdPromotions: existing?.ussdPromotions || [] };
+            const record = { id, name, login: normalizePhone(phone), email: existing?.email || '', phone, phoneDigits: normalizePhone(phone), password, role: 'CLIENT', pesel, gender, birthDate, address, assignedNumbers, simLines, packageName, cardType, ussdPromotions: existing?.ussdPromotions || [], topupHistory: existing?.topupHistory || [] };
             const idx = users.findIndex(u => String(u.id) === String(id)); if (idx >= 0) users[idx] = record; else users.push(record);
             setUsers(users); try { await setDoc(doc(db, 'forest_users', id), { ...record, updatedAt: serverTimestamp() }, { merge: true }); } catch (_) {}
             document.getElementById('client-assigned-numbers').value = '';
@@ -2332,10 +2386,15 @@
             let smsSum = 0, smsUnlimited = 0;
             let roamGbSum = 0, roamUnlimited = 0;
             let costMonthly = 0, costPrepaid = 0;
+            let totalPrepaidBalance = 0;
 
             const lineSummaries = lines.map(line => {
                 const pricing = findTariffPricing(line.tariffName, line.mode);
                 const allow = pricing.allowances;
+                const isPrep = isPrepaidTariffName(line.tariffName, line.mode);
+                if (isPrep) {
+                    totalPrepaidBalance = normalizeBalance(totalPrepaidBalance + normalizeBalance(line.balance || 0));
+                }
                 if (pricing.price !== '—' && !Number.isNaN(Number(pricing.price))) {
                     if (pricing.mode === 'postpaid') costMonthly += Number(pricing.price);
                     else costPrepaid += Number(pricing.price);
@@ -2360,7 +2419,7 @@
 
                 const digits = normalizePhone(line.phone);
                 const linePromos = promos.filter(p => normalizePhone(p.phone) === digits);
-                return { line, pricing, linePromos };
+                return { line, pricing, linePromos, isPrep };
             });
 
             const ussdByType = { internet: [], sms: [], minutes: [], service: [] };
@@ -2405,14 +2464,21 @@
             if (costPrepaid > 0) costParts.push(`${costPrepaid} zł / 30 dni`);
             const costSummary = costParts.length ? costParts.join(' + ') : '—';
 
-            const perNumberHtml = lineSummaries.length ? lineSummaries.map(({ line, pricing, linePromos }) => {
+            const perNumberHtml = lineSummaries.length ? lineSummaries.map(({ line, pricing, linePromos, isPrep }) => {
                 const promoBadges = linePromos.length
                     ? linePromos.map(p => `<span class="px-2 py-0.5 rounded-md bg-white/10 text-white font-mono text-[11px]">${escapeHtml(p.label)}: ${escapeHtml(p.benefitValue)} (${escapeHtml(p.code)})</span>`).join(' ')
                     : '<span class="text-neutral-500 text-[11px]">brak promocji USSD</span>';
+                const balanceChip = isPrep
+                    ? `<span class="px-2.5 py-0.5 rounded-full bg-white text-black font-mono font-bold text-[11px]">Środki: ${escapeHtml(formatZl(line.balance))}</span>`
+                    : '';
                 return `
                     <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div class="space-y-0.5">
-                            <div class="font-bold text-white">${escapeHtml(line.phone)} <span class="font-normal text-neutral-400">· ${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.cardType || 'eSIM')})</span></div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-bold text-white">${escapeHtml(line.phone)}</span>
+                                <span class="font-normal text-neutral-400">· ${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.cardType || 'eSIM')})</span>
+                                ${balanceChip}
+                            </div>
                             <div class="text-neutral-400">Pakiet: ${escapeHtml(pricing.packageInfo.data)} · ${escapeHtml(pricing.packageInfo.minutes)} · ${escapeHtml(pricing.packageInfo.sms)} · Roaming: ${escapeHtml(pricing.packageInfo.roam)}</div>
                         </div>
                         <div class="flex flex-wrap gap-1.5 sm:justify-end">${promoBadges}</div>
@@ -2432,8 +2498,8 @@
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podsumowanie</div>
-                            <h3 class="text-xl font-bold text-white">Suma usług, pakietów i promocji USSD</h3>
-                            <p class="text-xs text-neutral-400 mt-0.5">Łączne zasoby ze wszystkich przypisanych numerów oraz aktywnych kodów USSD/MMI.</p>
+                            <h3 class="text-xl font-bold text-white">Suma usług, pakietów, promocji USSD i stanu konta</h3>
+                            <p class="text-xs text-neutral-400 mt-0.5">Łączne zasoby oraz stan konta ze wszystkich przypisanych numerów.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <span class="px-3.5 py-1.5 rounded-full bg-white text-black font-bold">${lines.length} ${lines.length === 1 ? 'numer' : 'numery'}</span>
@@ -2442,7 +2508,8 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        ${renderPackageAllowance('Stan konta łącznie', formatZl(totalPrepaidBalance), 'account_balance_wallet')}
                         ${renderPackageAllowance('Internet łącznie', dataSummary, 'language')}
                         ${renderPackageAllowance('Minuty łącznie', minSummary, 'call')}
                         ${renderPackageAllowance('SMS / MMS łącznie', smsSummary, 'sms')}
@@ -2579,17 +2646,35 @@
 
                 const linesHtml = lines.length ? lines.map((line, idx) => {
                     const pricing = findTariffPricing(line.tariffName, line.mode); const pkg = pricing.packageInfo; const costText = pricing.price !== '—' ? `${pricing.price} ${pricing.unit}` : 'Wg cennika';
+                    const isPrep = isPrepaidTariffName(line.tariffName, line.mode);
                     const digits = normalizePhone(line.phone);
                     const isPukShown = revealedPukPhones.has(digits);
                     const pukDisplay = isPukShown ? escapeHtml(line.puk) : '••••••••';
+                    const headerBalanceBadge = isPrep
+                        ? `<span class="px-3 py-1 rounded-full bg-white text-black text-xs font-extrabold font-mono">${escapeHtml(formatZl(line.balance))}</span>`
+                        : '';
+                    const innerBalanceCard = isPrep
+                        ? renderPackageAllowance('Stan konta (środki)', formatZl(line.balance), 'account_balance_wallet')
+                        : '';
                     return `
                         <details class="service-accordion forest-card rounded-2xl overflow-hidden" ${idx === 0 ? 'open' : ''}>
                             <summary class="px-6 py-5 flex items-center justify-between gap-4">
-                                <div class="flex items-center gap-3"><span class="material-symbols-rounded text-white text-[22px]">sim_card</span><div><div class="font-bold text-sm sm:text-base text-white">${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.phone)})</div><div class="text-xs text-neutral-400">${escapeHtml(line.cardType || user.cardType || 'eSIM')}</div></div></div>
-                                <div class="flex items-center gap-3"><span class="px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-white">${escapeHtml(costText)}</span><span class="material-symbols-rounded service-chevron text-neutral-300 transition-transform duration-200">expand_more</span></div>
+                                <div class="flex items-center gap-3">
+                                    <span class="material-symbols-rounded text-white text-[22px]">sim_card</span>
+                                    <div>
+                                        <div class="font-bold text-sm sm:text-base text-white">${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.phone)})</div>
+                                        <div class="text-xs text-neutral-400">${escapeHtml(line.cardType || user.cardType || 'eSIM')}</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2.5 flex-wrap justify-end">
+                                    ${headerBalanceBadge}
+                                    <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-white">${escapeHtml(costText)}</span>
+                                    <span class="material-symbols-rounded service-chevron text-neutral-300 transition-transform duration-200">expand_more</span>
+                                </div>
                             </summary>
                             <div class="px-6 pb-6 pt-4 border-t border-white/10 space-y-4">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 ${isPrep ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3">
+                                    ${innerBalanceCard}
                                     ${renderPackageAllowance('Internet w taryfie', pkg.data, 'language')}
                                     ${renderPackageAllowance('Minuty w taryfie', pkg.minutes, 'call')}
                                     ${renderPackageAllowance('SMS / MMS w taryfie', pkg.sms, 'sms')}
@@ -2616,6 +2701,7 @@
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-bold text-white text-sm">${escapeHtml(p.label || 'Promocja USSD')}</span>
                                     <code class="px-2 py-0.5 rounded bg-white/10 text-neutral-200">${escapeHtml(p.code || '')}</code>
+                                    ${p.pricePaid > 0 ? `<span class="px-2 py-0.5 rounded-full bg-white text-black font-bold text-[10px]">${escapeHtml(formatZl(p.pricePaid))}</span>` : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Bezpłatna</span>'}
                                 </div>
                                 <div class="text-neutral-300">${escapeHtml(benefitTypeLabel(p.benefitType))}: <strong class="text-white">${escapeHtml(p.benefitValue || '—')}</strong>${p.phone ? ` · Numer: <strong class="text-white">${escapeHtml(p.phone)}</strong>` : ''}</div>
                             </div>
@@ -2626,37 +2712,24 @@
                     `).join('')}</div>`
                     : '<div class="p-4 rounded-2xl bg-black/60 border border-white/10 text-xs text-neutral-400">Brak aktywnych dodatkowych promocji USSD/MMI. Aktywuj je w zakładce USSD.</div>';
 
-                
-                function buildAccountBalanceSectionHtml(lines) {
-                    const prepaidLines = lines.filter(l => isPrepaidTariffName(l.tariffName, l.mode));
-                    const totalBalance = prepaidLines.reduce((acc, l) => acc + Number(l.balance ?? 0), 0);
-                    const rowsHtml = prepaidLines.length
-                        ? prepaidLines.map(l => `
-                            <div class="p-4 rounded-2xl bg-black/80 border border-white/15 flex items-center justify-between gap-3 text-xs">
-                                <div>
-                                    <div class="font-bold text-white text-sm">${escapeHtml(l.phone)}</div>
-                                    <div class="text-neutral-400">${escapeHtml(l.tariffName || 'Na kartę')} · ${escapeHtml(l.cardType || 'eSIM')}</div>
+                const hist = Array.isArray(user.topupHistory) ? user.topupHistory : [];
+                const historyHtml = hist.length ? `
+                    <div class="forest-card rounded-3xl p-6 space-y-3">
+                        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Historia doładowań</div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                            ${hist.slice(0, 8).map(h => `
+                                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10 flex items-center justify-between gap-2 text-xs">
+                                    <div>
+                                        <div class="font-bold text-white">${escapeHtml(h.phone)}</div>
+                                        <div class="text-neutral-400">Kod: <code class="text-neutral-200">${escapeHtml(h.code)}</code> · ${escapeHtml(h.date || '')}</div>
+                                    </div>
+                                    <span class="text-emerald-300 font-bold font-mono text-sm">+${escapeHtml(formatZl(h.amount))}</span>
                                 </div>
-                                <div class="text-base font-extrabold font-mono text-white">${escapeHtml(formatZl(l.balance ?? 0))}</div>
-                            </div>
-                        `).join('')
-                        : '<div class="p-4 rounded-2xl bg-black/60 border border-white/10 text-xs text-neutral-400">Brak numerów na kartę na koncie.</div>';
-                    return `
-                        <div class="forest-card rounded-3xl p-6 space-y-4">
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Stan konta</div>
-                                    <h3 class="text-lg font-bold text-white">Saldo numerów na kartę</h3>
-                                    <p class="text-xs text-neutral-400">Stan konta jest prezentowany wyłącznie w zakładce Usługi.</p>
-                                </div>
-                                <span class="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold font-mono">Łącznie: ${escapeHtml(formatZl(totalBalance))}</span>
-                            </div>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${rowsHtml}</div>
+                            `).join('')}
                         </div>
-                    `;
-                }
+                    </div>
+                ` : '';
 
-                const balanceSectionHtml = buildAccountBalanceSectionHtml(lines);
                 const ussdSectionHtml = `
                     <div class="forest-card rounded-3xl p-6 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2669,7 +2742,7 @@
                         ${promoCardsHtml}
                     </div>
                 `;
-                srvList.innerHTML = `${summaryHtml}${balanceSectionHtml}<div class="space-y-4">${linesHtml}</div>${ussdSectionHtml}`;
+                srvList.innerHTML = `${summaryHtml}<div class="space-y-4">${linesHtml}</div>${ussdSectionHtml}${historyHtml}`;
 
                 srvList.querySelectorAll('[data-toggle-puk]').forEach(btn => btn.addEventListener('click', () => {
                     const d = btn.dataset.togglePuk || '';
@@ -2690,36 +2763,27 @@
             });
             const ussdListEl = document.getElementById('client-available-ussd-list');
             if (ussdListEl) {
-                ussdListEl.innerHTML = availableUssd.length ? availableUssd.map(u => `
-                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs flex items-center justify-between gap-3">
-                        <div>
-                            <div class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</div>
-                            <div class="text-neutral-300">${escapeHtml(u.label)} · ${escapeHtml(benefitTypeLabel(u.benefitType))}: <strong class="text-white">${escapeHtml(u.benefitValue)}</strong></div>
+                ussdListEl.innerHTML = availableUssd.length ? availableUssd.map(u => {
+                    const priceVal = getUssdPrice(u);
+                    const priceChip = priceVal > 0
+                        ? `<span class="px-2 py-0.5 rounded-full bg-white text-black font-bold text-[10px]">${escapeHtml(formatZl(priceVal))}</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold text-[10px]">Bezpłatna</span>`;
+                    return `
+                        <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs flex items-center justify-between gap-3">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono font-bold text-white text-sm">${escapeHtml(u.code)}</span>
+                                    ${priceChip}
+                                </div>
+                                <div class="text-neutral-300 mt-0.5">${escapeHtml(u.label)} · ${escapeHtml(benefitTypeLabel(u.benefitType))}: <strong class="text-white">${escapeHtml(u.benefitValue)}</strong></div>
+                            </div>
+                            <button type="button" data-fill-ussd="${escapeHtml(u.code)}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold shrink-0">Wpisz</button>
                         </div>
-                        <button type="button" data-fill-ussd="${escapeHtml(u.code)}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold shrink-0">Wpisz</button>
-                    </div>
-                `).join('') : '<div class="text-xs text-neutral-400">Brak kodów USSD dla Twojej grupy.</div>';
+                    `;
+                }).join('') : '<div class="text-xs text-neutral-400">Brak kodów USSD dla Twojej grupy.</div>';
                 ussdListEl.querySelectorAll('[data-fill-ussd]').forEach(btn => btn.addEventListener('click', () => { const inp = document.getElementById('client-ussd-input'); if (inp) { inp.value = btn.dataset.fillUssd || ''; inp.focus(); } }));
             }
 
-            
-            const prepaidLinesForTopup = lines.filter(l => isPrepaidTariffName(l.tariffName, l.mode));
-
-            const vPhoneSel = document.getElementById('client-voucher-phone-select');
-            if (vPhoneSel) {
-                if (prepaidLinesForTopup.length) {
-                    vPhoneSel.innerHTML = prepaidLinesForTopup.map(l => `<option value="${escapeHtml(normalizePhone(l.phone))}">${escapeHtml(l.phone)}</option>`).join('');
-                    vPhoneSel.disabled = false;
-                } else {
-                    vPhoneSel.innerHTML = '<option value="">Brak numerów na kartę na koncie</option>';
-                    vPhoneSel.disabled = true;
-                }
-            }
-            const histEl = document.getElementById('client-topup-history');
-            if (histEl) {
-                const hist = Array.isArray(user.topupHistory) ? user.topupHistory : [];
-                histEl.innerHTML = hist.length ? `<div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Historia doładowań</div>` + hist.slice(0, 6).map(h => `<div class="p-3 rounded-xl bg-black border border-white/10 flex justify-between text-xs"><span><strong class="text-white">${escapeHtml(h.phone)}</strong> · kod <code class="text-neutral-200">${escapeHtml(h.code)}</code></span><span class="text-emerald-300 font-bold">+${escapeHtml(formatZl(h.amount))}</span></div>`).join('') : '';
-            }
             const invListEl = document.getElementById('client-invoices-list');
             if (invListEl) {
                 const mine = invoicesData.filter(inv => String(inv.clientId) === String(user.id));
@@ -2743,6 +2807,7 @@
             }
         }
 
+        // WSPÓLNY HANDLER: ROZPOZNAJE AUTOMATYCZNIE KOD DOŁADOWUJĄCY LUB PROMOCJĘ USSD
         document.getElementById('client-ussd-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const user = getCurrentUser(); if (!user || user.role === 'ADMIN') return;
@@ -2752,74 +2817,140 @@
             const normCode = normalizeUssdCode(rawCode);
             if (!normCode) return;
 
-            const rawLines = Array.isArray(user.simLines) && user.simLines.length ? user.simLines : (user.assignedNumbers || []).map(num => ({ phone: num, tariffName: user.packageName || 'Abonament — Forest 5G', cardType: user.cardType || 'eSIM' }));
-            const lines = normalizeSimLines(rawLines, user.packageName || 'Abonament — Forest 5G', user.cardType || 'eSIM');
+            const users = getUsers();
+            const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+            if (uIdx === -1) return;
+
+            const rawLines = Array.isArray(users[uIdx].simLines) && users[uIdx].simLines.length
+                ? users[uIdx].simLines
+                : (users[uIdx].assignedNumbers || []).map(num => ({ phone: num, tariffName: users[uIdx].packageName || 'Abonament — Forest 5G', cardType: users[uIdx].cardType || 'eSIM', balance: 0 }));
+            const lines = normalizeSimLines(rawLines, users[uIdx].packageName || 'Abonament — Forest 5G', users[uIdx].cardType || 'eSIM');
             const chosenLines = lines.filter(l => selectedUssdPhones.has(normalizePhone(l.phone)));
 
             if (!chosenLines.length) {
-                if (fb) { fb.textContent = 'Zaznacz przynajmniej jeden numer telefonu, dla którego chcesz aktywować usługę.'; fb.classList.remove('hidden'); }
+                if (fb) { fb.textContent = 'Zaznacz przynajmniej jeden numer telefonu, dla którego chcesz użyć kodu.'; fb.classList.remove('hidden'); }
                 return;
             }
 
             showUssdToast('Dziękujemy za skorzystanie z usługi USSD/MMI. Twoje żądanie jest przetwarzane');
-            if (fb) { fb.textContent = 'Dziękujemy za skorzystanie z usługi USSD/MMI. Twoje żądanie jest przetwarzane'; fb.classList.remove('hidden'); }
+            if (fb) { fb.textContent = 'Przetwarzanie kodu...'; fb.classList.remove('hidden'); }
 
             setTimeout(async () => {
-                const matched = ussdCodes.find(u => normalizeUssdCode(u.code) === normCode);
-                if (!matched) {
-                    if (fb) fb.textContent = `Kod ${rawCode} nie został rozpoznany w sieci FOREST Mobile.`;
+                // 1) SPRAWDŹ CZY TO KOD DOŁADOWUJĄCY
+                const voucher = ussdVouchers.find(v => normalizeUssdCode(v.code) === normCode);
+                if (voucher) {
+                    const usedBy = Array.isArray(voucher.usedBy) ? voucher.usedBy : [];
+                    if (voucher.mode !== 'multi' && usedBy.length > 0) {
+                        if (fb) fb.textContent = `Kod doładowujący ${rawCode} został już wykorzystany.`;
+                        return;
+                    }
+                    const targetLine = chosenLines.find(l => normalizeAudience(voucher.audience) === 'all' || isPrepaidTariffName(l.tariffName, l.mode));
+                    if (!targetLine) {
+                        if (fb) fb.textContent = `Kod doładowujący ${rawCode} dotyczy wyłącznie numerów na kartę.`;
+                        return;
+                    }
+                    const lIdx = lines.findIndex(l => normalizePhone(l.phone) === normalizePhone(targetLine.phone));
+                    if (lIdx === -1) return;
+
+                    const amount = normalizeBalance(voucher.amount || 0);
+                    const oldBal = normalizeBalance(lines[lIdx].balance || 0);
+                    const newBal = normalizeBalance(oldBal + amount);
+                    lines[lIdx].balance = newBal;
+
+                    users[uIdx].simLines = lines;
+                    const hist = Array.isArray(users[uIdx].topupHistory) ? [...users[uIdx].topupHistory] : [];
+                    hist.unshift({ code: voucher.code, amount, phone: lines[lIdx].phone, date: new Date().toLocaleString('pl-PL') });
+                    users[uIdx].topupHistory = hist;
+                    setUsers(users);
+
+                    voucher.usedBy = [...usedBy, { userId: user.id, phone: lines[lIdx].phone, at: new Date().toISOString() }];
+                    await saveUssdVouchers();
+                    try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist }, { merge: true }); } catch (_) {}
+
+                    if (codeInput) codeInput.value = '';
+                    const msg = `Rozpoznano doładowanie! Numer ${lines[lIdx].phone} zasilony kwotą +${formatZl(amount)}. Nowy stan konta (widoczny w zakładce Usługi): ${formatZl(newBal)}.`;
+                    showUssdToast(msg);
+                    if (fb) fb.textContent = msg;
+                    renderPortal();
                     return;
                 }
+
+                // 2) W PRZECIWNYM RAZIE SPRAWDŹ CZY TO PROMOCJA USSD
+                const matched = ussdCodes.find(u => normalizeUssdCode(u.code) === normCode);
+                if (!matched) {
+                    if (fb) fb.textContent = `Kod ${rawCode} nie został rozpoznany ani jako kod doładowujący, ani jako promocja USSD w sieci FOREST Mobile.`;
+                    return;
+                }
+
                 const audience = normalizeAudience(matched.audience);
                 const eligible = [];
-                const skipped = [];
+                const skippedAudience = [];
 
                 for (const line of chosenLines) {
                     const pricing = findTariffPricing(line.tariffName, line.mode);
                     const lineMode = line.mode || pricing.mode;
                     if (audience === 'all' || audience === lineMode) eligible.push(line);
-                    else skipped.push(`${line.phone} (${pricing.modeLabel})`);
+                    else skippedAudience.push(`${line.phone} (${pricing.modeLabel})`);
                 }
 
                 if (!eligible.length) {
-                    if (fb) fb.textContent = `Kod ${rawCode} dotyczy wyłącznie grupy: ${audienceLabel(audience)}. Pominięto: ${skipped.join(', ')}.`;
+                    if (fb) fb.textContent = `Kod ${rawCode} dotyczy wyłącznie grupy: ${audienceLabel(audience)}. Pominięto: ${skippedAudience.join(', ')}.`;
                     return;
                 }
 
-                const users = getUsers();
-                const idx = users.findIndex(u => String(u.id) === String(user.id));
-                if (idx === -1) return;
-
-                const promos = Array.isArray(users[idx].ussdPromotions) ? [...users[idx].ussdPromotions] : [];
+                const price = getUssdPrice(matched);
+                const promos = Array.isArray(users[uIdx].ussdPromotions) ? [...users[uIdx].ussdPromotions] : [];
                 const activatedPhones = [];
+                const skippedFunds = [];
 
                 for (const line of eligible) {
                     const targetPhone = line.phone;
                     const alreadyActive = promos.some(p => normalizeUssdCode(p.code) === normCode && String(p.phone || '') === String(targetPhone));
-                    if (!alreadyActive) {
-                        promos.push({
-                            code: matched.code,
-                            label: matched.label,
-                            benefitType: matched.benefitType,
-                            benefitValue: matched.benefitValue,
-                            phone: targetPhone,
-                            activatedAt: new Date().toISOString()
-                        });
+                    if (alreadyActive) {
+                        activatedPhones.push(targetPhone);
+                        continue;
                     }
+                    const lIdx = lines.findIndex(l => normalizePhone(l.phone) === normalizePhone(targetPhone));
+                    if (price > 0) {
+                        const currentBal = normalizeBalance(lines[lIdx]?.balance || 0);
+                        if (currentBal < price) {
+                            skippedFunds.push(`${targetPhone} (brakuje ${formatZl(price - currentBal)})`);
+                            continue;
+                        }
+                        lines[lIdx].balance = normalizeBalance(currentBal - price);
+                    }
+                    promos.push({
+                        code: matched.code,
+                        label: matched.label,
+                        benefitType: matched.benefitType,
+                        benefitValue: matched.benefitValue,
+                        phone: targetPhone,
+                        pricePaid: price,
+                        activatedAt: new Date().toISOString()
+                    });
                     activatedPhones.push(targetPhone);
                 }
 
-                users[idx].ussdPromotions = promos;
+                if (!activatedPhones.length && skippedFunds.length) {
+                    if (fb) fb.textContent = `Za mało środków na koncie dla pakietu ${matched.label} (${formatZl(price)}): ${skippedFunds.join(', ')}. Doładuj konto i spróbuj ponownie.`;
+                    return;
+                }
+
+                users[uIdx].simLines = lines;
+                users[uIdx].ussdPromotions = promos;
                 setUsers(users);
-                try { await setDoc(doc(db, 'forest_users', String(users[idx].id)), { ussdPromotions: promos }, { merge: true }); } catch (_) {}
+                try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, ussdPromotions: promos }, { merge: true }); } catch (_) {}
 
                 if (codeInput) codeInput.value = '';
-                const skippedNote = skipped.length ? ` Pominięto (inna grupa): ${skipped.join(', ')}.` : '';
-                if (fb) fb.textContent = `Aktywowano: ${matched.label} (${benefitTypeLabel(matched.benefitType)}: ${matched.benefitValue}) dla numerów: ${activatedPhones.join(', ')}.${skippedNote}`;
+                const feeNote = price > 0 ? ` Pobrano ${formatZl(price)} za numer.` : ' Promocja bezpłatna (0 zł).';
+                const skippedAudNote = skippedAudience.length ? ` Pominięto (inna grupa): ${skippedAudience.join(', ')}.` : '';
+                const skippedBalNote = skippedFunds.length ? ` Pominięto (brak środków): ${skippedFunds.join(', ')}.` : '';
+                const msg = `Aktywowano: ${matched.label} (${benefitTypeLabel(matched.benefitType)}: ${matched.benefitValue}) dla numerów: ${activatedPhones.join(', ')}.${feeNote}${skippedAudNote}${skippedBalNote}`;
+                showUssdToast(msg);
+                if (fb) fb.textContent = msg;
                 renderPortal();
-            }, 1200);
+            }, 900);
         });
-
 
         function applyFooterToDom(data = footerData) {
             const year = String(data?.year || new Date().getFullYear() || 2026).trim();
@@ -2834,9 +2965,9 @@
 
         function persistFooterData(data) {
             footerData = {
-                year: String(data?.year || defaultFooterData.year).trim(),
+                year: String(data?.year || new Date().getFullYear() || 2026).trim(),
                 text: String(data?.text || defaultFooterData.text).trim(),
-                extra: typeof data?.extra === 'string' ? data.extra.trim() : ''
+                extra: String(data?.extra || '').trim()
             };
             try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
             writeJson(FOOTER_KEY, footerData, 60 * 60 * 24 * 365);
@@ -2844,32 +2975,32 @@
         }
 
         function renderAdminFooterEditor() {
-            const yEl = document.getElementById('admin-footer-year');
-            const tEl = document.getElementById('admin-footer-text');
-            const eEl = document.getElementById('admin-footer-extra');
-            if (yEl) yEl.value = footerData.year || defaultFooterData.year;
-            if (tEl) tEl.value = footerData.text || defaultFooterData.text;
-            if (eEl) eEl.value = footerData.extra || '';
+            const yInp = document.getElementById('admin-footer-year');
+            const tInp = document.getElementById('admin-footer-text');
+            const eInp = document.getElementById('admin-footer-extra');
+            if (yInp) yInp.value = footerData.year || '';
+            if (tInp) tInp.value = footerData.text || '';
+            if (eInp) eInp.value = footerData.extra || '';
             applyFooterToDom(footerData);
         }
 
-        function updateFooterPreviewFromInputs() {
-            const preview = document.getElementById('admin-footer-preview');
-            if (!preview) return;
-            const y = document.getElementById('admin-footer-year')?.value.trim() || defaultFooterData.year;
-            const t = document.getElementById('admin-footer-text')?.value.trim() || defaultFooterData.text;
-            const ex = document.getElementById('admin-footer-extra')?.value.trim() || '';
-            preview.textContent = `© ${y} ${t}${ex ? ` · ${ex}` : ''}`;
-        }
-
         ['admin-footer-year', 'admin-footer-text', 'admin-footer-extra'].forEach(id => {
-            document.getElementById(id)?.addEventListener('input', updateFooterPreviewFromInputs);
+            document.getElementById(id)?.addEventListener('input', () => {
+                const preview = document.getElementById('admin-footer-preview');
+                if (!preview) return;
+                const y = (document.getElementById('admin-footer-year')?.value || '').trim() || '2026';
+                const t = (document.getElementById('admin-footer-text')?.value || '').trim() || defaultFooterData.text;
+                const ex = (document.getElementById('admin-footer-extra')?.value || '').trim();
+                preview.textContent = `© ${y} ${t}${ex ? ` · ${ex}` : ''}`;
+            });
         });
 
         document.getElementById('admin-footer-current-year-btn')?.addEventListener('click', () => {
-            const yEl = document.getElementById('admin-footer-year');
-            if (yEl) yEl.value = String(new Date().getFullYear() || 2026);
-            updateFooterPreviewFromInputs();
+            const yInp = document.getElementById('admin-footer-year');
+            if (yInp) {
+                yInp.value = String(new Date().getFullYear() || 2026);
+                yInp.dispatchEvent(new Event('input'));
+            }
         });
 
         document.getElementById('admin-footer-reset-btn')?.addEventListener('click', async () => {
@@ -2878,146 +3009,131 @@
             renderAdminFooterEditor();
             try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
             const fb = document.getElementById('admin-footer-feedback');
-            if (fb) { fb.textContent = `Przywrócono domyślną stopkę (rok ${footerData.year}).`; fb.classList.remove('hidden'); }
+            if (fb) { fb.textContent = 'Przywrócono domyślną stopkę na wszystkich stronach.'; fb.classList.remove('hidden'); }
         });
 
         document.getElementById('admin-footer-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!isCurrentUserAdmin()) return;
-            const year = document.getElementById('admin-footer-year')?.value.trim() || defaultFooterData.year;
-            const text = document.getElementById('admin-footer-text')?.value.trim() || defaultFooterData.text;
-            const extra = document.getElementById('admin-footer-extra')?.value.trim() || '';
+            const year = (document.getElementById('admin-footer-year')?.value || '').trim();
+            const text = (document.getElementById('admin-footer-text')?.value || '').trim();
+            const extra = (document.getElementById('admin-footer-extra')?.value || '').trim();
             persistFooterData({ year, text, extra });
-            try {
-                await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() });
-            } catch (_) {}
+            try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
             const fb = document.getElementById('admin-footer-feedback');
-            if (fb) {
-                fb.textContent = `Zapisano i opublikowano stopkę na wszystkich stronach (rok: ${year}).`;
-                fb.classList.remove('hidden');
-            }
+            if (fb) { fb.textContent = `Zapisano i opublikowano stopkę: © ${footerData.year} ${footerData.text}`; fb.classList.remove('hidden'); }
         });
 
-                function formatZl(amount) {
-            const num = Number(amount || 0);
-            return `${num.toFixed(2).replace('.', ',')} zł`;
-        }
         async function saveUssdVouchers() {
             writeJson(VOUCHERS_KEY, ussdVouchers);
             try { await setDoc(doc(db, 'forest_config', 'ussd_vouchers'), { items: ussdVouchers, updatedAt: serverTimestamp() }); } catch (_) {}
         }
+
         function resetVoucherForm() {
             document.getElementById('admin-voucher-form')?.reset();
-            document.getElementById('voucher-edit-id').value = '';
-            document.getElementById('admin-voucher-form-title').textContent = 'Baza kodów doładowujących (USSD / Doładowania)';
-            document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz kod doładowujący';
+            const idEl = document.getElementById('voucher-edit-id');
+            if (idEl) idEl.value = '';
+            const titleEl = document.getElementById('admin-voucher-form-title');
+            if (titleEl) titleEl.textContent = 'Baza kodów doładowujących (USSD / Doładowania)';
+            const subEl = document.getElementById('admin-voucher-submit-btn');
+            if (subEl) subEl.textContent = 'Zapisz kod doładowujący';
             document.getElementById('admin-voucher-cancel-edit-btn')?.classList.add('hidden');
         }
         document.getElementById('admin-voucher-cancel-edit-btn')?.addEventListener('click', resetVoucherForm);
+
         function renderAdminVouchersEditor() {
             const list = document.getElementById('admin-voucher-list');
             if (!list) return;
             list.innerHTML = ussdVouchers.length ? ussdVouchers.map((v, idx) => {
                 const usedCount = Array.isArray(v.usedBy) ? v.usedBy.length : 0;
-                const modeLabel = v.mode === 'multi' ? 'Wielokrotny' : `Jednorazowy (${usedCount > 0 ? 'użyty' : 'wolny'})`;
-                return `<div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5"><div class="flex justify-between gap-2"><span class="font-mono font-bold text-white text-sm">${escapeHtml(v.code)}</span><span class="px-2.5 py-0.5 rounded-full bg-white text-black font-bold">${escapeHtml(formatZl(v.amount))}</span></div><div class="text-neutral-300">${escapeHtml(audienceLabel(v.audience))} · ${escapeHtml(modeLabel)}${v.label ? ` · ${escapeHtml(v.label)}` : ''}</div><div class="flex gap-2 pt-2"><button type="button" data-voucher-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button><button type="button" data-voucher-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button></div></div>`;
+                const statusBadge = v.mode === 'multi'
+                    ? `Wielokrotny (${usedCount} użyć)`
+                    : (usedCount > 0 ? 'Wykorzystany' : 'Dostępny');
+                return `
+                    <div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1.5">
+                        <div class="flex flex-wrap justify-between gap-2">
+                            <span class="font-mono font-bold text-white text-sm">${escapeHtml(v.code)}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-white text-black font-bold">${escapeHtml(formatZl(v.amount))}</span>
+                        </div>
+                        <div class="text-neutral-300">${escapeHtml(v.label || 'Doładowanie konta')} · ${escapeHtml(audienceLabel(v.audience))} · <strong class="text-white">${escapeHtml(statusBadge)}</strong></div>
+                        <div class="flex gap-2 pt-2">
+                            <button type="button" data-voucher-edit="${idx}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Edytuj</button>
+                            <button type="button" data-voucher-del="${idx}" class="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-300 hover:bg-white/10">Usuń</button>
+                        </div>
+                    </div>
+                `;
             }).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak kodów doładowujących w bazie.</div>';
+
             list.querySelectorAll('[data-voucher-edit]').forEach(btn => btn.addEventListener('click', () => {
-                const v = ussdVouchers[Number(btn.dataset.voucherEdit)]; if (!v) return;
-                document.getElementById('voucher-edit-id').value = v.id || '';
+                const idx = Number(btn.dataset.voucherEdit);
+                const v = ussdVouchers[idx];
+                if (!v) return;
+                document.getElementById('voucher-edit-id').value = v.id || String(idx);
                 document.getElementById('voucher-code-input').value = v.code || '';
-                document.getElementById('voucher-amount-input').value = v.amount || '';
-                document.getElementById('voucher-audience-select').value = normalizeAudience(v.audience) === 'all' ? 'all' : 'prepaid';
-                document.getElementById('voucher-mode-select').value = v.mode === 'multi' ? 'multi' : 'single';
+                document.getElementById('voucher-amount-input').value = String(v.amount || '');
+                document.getElementById('voucher-audience-select').value = v.audience || 'prepaid';
+                document.getElementById('voucher-mode-select').value = v.mode || 'single';
                 document.getElementById('voucher-label-input').value = v.label || '';
-                document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz zmiany kodu';
+                document.getElementById('admin-voucher-form-title').textContent = `Edytuj kod doładowujący: ${v.code}`;
+                document.getElementById('admin-voucher-submit-btn').textContent = 'Zapisz zmiany';
                 document.getElementById('admin-voucher-cancel-edit-btn')?.classList.remove('hidden');
             }));
+
             list.querySelectorAll('[data-voucher-del]').forEach(btn => btn.addEventListener('click', async () => {
-                ussdVouchers.splice(Number(btn.dataset.voucherDel), 1); await saveUssdVouchers(); renderAdminVouchersEditor();
+                ussdVouchers.splice(Number(btn.dataset.voucherDel), 1);
+                await saveUssdVouchers();
+                renderAdminVouchersEditor();
             }));
         }
+
         document.getElementById('admin-voucher-form')?.addEventListener('submit', async (e) => {
-            e.preventDefault(); if (!isCurrentUserAdmin()) return;
+            e.preventDefault();
+            if (!isCurrentUserAdmin()) return;
             const editId = document.getElementById('voucher-edit-id').value.trim();
             const code = document.getElementById('voucher-code-input').value.trim();
-            const amount = Number(document.getElementById('voucher-amount-input').value || 0);
-            const audience = document.getElementById('voucher-audience-select').value === 'all' ? 'all' : 'prepaid';
-            const mode = document.getElementById('voucher-mode-select').value === 'multi' ? 'multi' : 'single';
+            const amount = normalizeBalance(document.getElementById('voucher-amount-input').value || 0);
+            const audience = document.getElementById('voucher-audience-select').value || 'prepaid';
+            const mode = document.getElementById('voucher-mode-select').value || 'single';
             const label = document.getElementById('voucher-label-input').value.trim() || `Doładowanie ${formatZl(amount)}`;
-            if (!code || !(amount > 0)) return;
+            const fb = document.getElementById('admin-voucher-feedback');
+
             if (editId) {
-                const idx = ussdVouchers.findIndex(v => String(v.id) === editId);
+                const idx = ussdVouchers.findIndex((v, i) => String(v.id || i) === editId);
                 if (idx >= 0) ussdVouchers[idx] = { ...ussdVouchers[idx], code, amount, audience, mode, label };
+                if (fb) { fb.textContent = `Zaktualizowano kod doładowujący ${code}.`; fb.classList.remove('hidden'); }
             } else {
                 ussdVouchers.push({ id: `vch_${Date.now()}`, code, amount, audience, mode, label, usedBy: [] });
+                if (fb) { fb.textContent = `Dodano kod doładowujący ${code} (${formatZl(amount)}).`; fb.classList.remove('hidden'); }
             }
-            await saveUssdVouchers(); resetVoucherForm(); renderAdminVouchersEditor();
-            const fb = document.getElementById('admin-voucher-feedback'); if (fb) { fb.textContent = `Zapisano kod doładowujący ${code} (${formatZl(amount)}).`; fb.classList.remove('hidden'); }
-        });
-        document.getElementById('client-voucher-form')?.addEventListener('submit', async (e) => {
-            e.preventDefault(); const user = getCurrentUser(); if (!user || user.role === 'ADMIN') return;
-            const fb = document.getElementById('client-voucher-feedback');
-            const targetDigits = normalizePhone(document.getElementById('client-voucher-phone-select')?.value || '');
-            const codeInp = document.getElementById('client-voucher-input');
-            const rawCode = (codeInp?.value || '').trim();
-            const normCode = normalizeUssdCode(rawCode);
-            if (!targetDigits) { if (fb) { fb.textContent = 'Brak numeru na kartę do doładowania.'; fb.classList.remove('hidden'); } return; }
-            const voucher = ussdVouchers.find(v => normalizeUssdCode(v.code) === normCode);
-            if (!voucher) { if (fb) { fb.textContent = `Kod doładowujący ${rawCode} nie istnieje w bazie USSD.`; fb.classList.remove('hidden'); } return; }
-            const usedBy = Array.isArray(voucher.usedBy) ? voucher.usedBy : [];
-            if (voucher.mode !== 'multi' && usedBy.length > 0) { if (fb) { fb.textContent = `Kod ${rawCode} został już wykorzystany.`; fb.classList.remove('hidden'); } return; }
-            const users = getUsers(); const uIdx = users.findIndex(u => String(u.id) === String(user.id)); if (uIdx === -1) return;
-            const rawLines = Array.isArray(users[uIdx].simLines) && users[uIdx].simLines.length ? users[uIdx].simLines : (users[uIdx].assignedNumbers || []).map(num => ({ phone: num, tariffName: users[uIdx].packageName || 'Na kartę — Forest Start', cardType: users[uIdx].cardType || 'eSIM' }));
-            const lines = normalizeSimLines(rawLines, users[uIdx].packageName || 'Na kartę — Forest Start', users[uIdx].cardType || 'eSIM');
-            const lIdx = lines.findIndex(l => normalizePhone(l.phone) === targetDigits); if (lIdx === -1) return;
-            const amount = Number(voucher.amount || 0);
-            lines[lIdx].balance = Number((Number(lines[lIdx].balance || 0) + amount).toFixed(2));
-            users[uIdx].simLines = lines;
-            const hist = Array.isArray(users[uIdx].topupHistory) ? [...users[uIdx].topupHistory] : [];
-            hist.unshift({ code: voucher.code, amount, phone: lines[lIdx].phone, date: new Date().toLocaleString('pl-PL') });
-            users[uIdx].topupHistory = hist;
-            setUsers(users);
-            voucher.usedBy = [...usedBy, { userId: user.id, phone: lines[lIdx].phone, at: new Date().toISOString() }];
             await saveUssdVouchers();
-            try { await setDoc(doc(db, 'forest_users', String(users[uIdx].id)), { simLines: lines, topupHistory: hist }, { merge: true }); } catch (_) {}
-            if (codeInp) codeInp.value = '';
-            showUssdToast(`Doładowano numer ${lines[lIdx].phone} kwotą ${formatZl(amount)}.`);
-            if (fb) { fb.textContent = `Doładowano numer ${lines[lIdx].phone} kwotą ${formatZl(amount)}. Nowy stan konta: ${formatZl(lines[lIdx].balance)}.`; fb.classList.remove('hidden'); }
-            renderPortal();
+            resetVoucherForm();
+            renderAdminVouchersEditor();
         });
 
         async function syncFromFirestore() {
             try {
-                const [offersSnap, addonsSnap, ussdSnap, invSnap, bootSnap, footerSnap, usersSnap] = await Promise.all([
-                    getDoc(doc(db, 'forest_config', 'offers')),
-                    getDoc(doc(db, 'forest_config', 'addons')),
-                    getDoc(doc(db, 'forest_config', 'ussd')),
-                    getDoc(doc(db, 'forest_config', 'invoices')),
-                    getDoc(doc(db, 'forest_config', 'bootstrap')),
-                    getDoc(doc(db, 'forest_config', 'footer')),
-                    getDocs(collection(db, 'forest_users'))
+                const [bootSnap, usersSnap, offersSnap, addonsSnap, ussdSnap, vouchersSnap, invSnap, footerSnap] = await Promise.all([
+                    getDoc(doc(db, 'forest_config', 'bootstrap')), getDocs(collection(db, 'forest_users')),
+                    getDoc(doc(db, 'forest_config', 'offers')), getDoc(doc(db, 'forest_config', 'addons')),
+                    getDoc(doc(db, 'forest_config', 'ussd')), getDoc(doc(db, 'forest_config', 'ussd_vouchers')),
+                    getDoc(doc(db, 'forest_config', 'invoices')), getDoc(doc(db, 'forest_config', 'footer'))
                 ]);
-                if (offersSnap.exists()) { offerData = { ...defaultOfferData, ...offersSnap.data() }; writeJson(OFFERS_KEY, offerData); renderOffers(); renderAdminTariffsEditor(); renderPortal(); }
-                if (addonsSnap.exists() && Array.isArray(addonsSnap.data()?.items)) { addonsData = addonsSnap.data().items; writeJson(ADDONS_KEY, addonsData); renderAdminAddonsEditor(); }
-                if (ussdSnap.exists() && Array.isArray(ussdSnap.data()?.items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); renderAdminUssdEditor(); renderPortal(); }
-                if (invSnap.exists() && Array.isArray(invSnap.data()?.items)) { invoicesData = invSnap.data().items; writeJson(INVOICES_KEY, invoicesData); renderAdminInvoicesEditor(); renderPortal(); }
                 if (bootSnap.exists() && bootSnap.data()?.completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
-                if (footerSnap.exists()) { persistFooterData(footerSnap.data()); renderAdminFooterEditor(); }
-                if (!usersSnap.empty) { setUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() }))); bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); syncAuthViewMode(); renderPortal(); renderAdminClientsList(); renderAdminInvoicesEditor(); applyRouteView(); }
+                if (!usersSnap.empty) {
+                    const remoteUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    setUsers(remoteUsers); if (remoteUsers.length > 0) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
+                }
+                if (offersSnap.exists()) { const d = offersSnap.data(); if (Array.isArray(d?.postpaid) && Array.isArray(d?.prepaid)) { offerData = d; writeJson(OFFERS_KEY, offerData); renderOffers(); } }
+                if (addonsSnap.exists() && Array.isArray(addonsSnap.data()?.items)) { addonsData = addonsSnap.data().items; writeJson(ADDONS_KEY, addonsData); }
+                if (ussdSnap.exists() && Array.isArray(ussdSnap.data()?.items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); }
+                if (vouchersSnap.exists() && Array.isArray(vouchersSnap.data()?.items)) { ussdVouchers = vouchersSnap.data().items; writeJson(VOUCHERS_KEY, ussdVouchers); }
+                if (invSnap.exists() && Array.isArray(invSnap.data()?.items)) { invoicesData = invSnap.data().items; writeJson(INVOICES_KEY, invoicesData); }
+                if (footerSnap.exists()) { persistFooterData(footerSnap.data()); }
             } catch (_) {}
+            syncAuthViewMode(); renderPortal(); applyRouteView();
         }
 
-        initCookieBanner();
-        applyFooterToDom(footerData);
-        syncTariffAllowanceRowsVisibility();
-        renderOffers();
-        renderCart();
-        renderClientSimRows([]);
-        syncAuthViewMode();
-        renderPortal();
-        applyRouteView();
-        syncFromFirestore();
+        initCookieBanner(); renderOffers(); renderCart(); syncAuthViewMode(); applyFooterToDom(footerData); applyRouteView(); syncFromFirestore();
     </script>
 </body>
 </html>

@@ -2936,168 +2936,195 @@ Status: ${inv.status}
             return match ? Number(match[1].replace(',', '.')) : null;
         }
 
-        function buildServicesSummaryHtml(lines, promos) {
-            let dataGbSum = 0, dataMbSum = 0, dataUnlimited = 0;
-            let minutesSum = 0, minutesUnlimited = 0;
-            let smsSum = 0, smsUnlimited = 0;
-            let roamGbSum = 0, roamUnlimited = 0;
-            let costMonthly = 0, costPrepaid = 0;
-            let totalPrepaidBalance = 0;
+function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
 
-            const lineSummaries = lines.map(line => {
-                const pricing = findTariffPricing(line.tariffName, line.mode);
-                const allow = pricing.allowances;
-                const isPrep = isPrepaidTariffName(line.tariffName, line.mode);
-                if (isPrep) {
-                    totalPrepaidBalance = normalizeBalance(totalPrepaidBalance + normalizeBalance(line.balance || 0));
-                }
-                if (pricing.price !== '—' && !Number.isNaN(Number(pricing.price))) {
-                    if (pricing.mode === 'postpaid') costMonthly += Number(pricing.price);
-                    else costPrepaid += Number(pricing.price);
-                }
-                const dis = line.disabledUnlimited || {};
-                const bon = line.topupBonuses || {};
-                const smsSent = Number(line.usage?.smsSent || 0);
-                const rcsMb = Number(line.usage?.rcsDataMb || 0);
+function buildServicesSummaryHtml(lines, promos) {
+    let dataGbSum = 0, dataMbNet = 0, dataUnlimited = 0;
+    let minutesSum = 0, minutesUnlimited = 0;
+    let smsSum = 0, smsUnlimited = 0;
+    let roamGbSum = 0, roamUnlimited = 0;
+    let costMonthly = 0, costPrepaid = 0;
+    let totalPrepaidBalance = 0;
 
-                if (allow) {
-                    if (allow.internet.mode === 'unlimited' && !dis.internet) dataUnlimited += 1;
-                    else if (allow.internet.mode !== 'unlimited') {
-                        if (allow.internet.unit === 'MB') dataMbSum += Number(allow.internet.value || 0);
-                        else dataGbSum += Number(allow.internet.value || 0);
-                    }
-                    dataGbSum += Number(bon.gb || 0);
-                    dataMbSum -= rcsMb;
+    const promoDigitsSet = new Set(lines.map(l => normalizePhone(l.phone)).filter(Boolean));
+    const activePromos = (Array.isArray(promos) ? promos : []).filter(p => {
+        const pd = normalizePhone(p.phone);
+        return !pd || promoDigitsSet.has(pd);
+    });
 
-                    if (allow.minutes.mode === 'unlimited' && !dis.minutes) minutesUnlimited += 1;
-                    else if (allow.minutes.mode !== 'unlimited') minutesSum += Number(allow.minutes.value || 0);
-                    minutesSum += Number(bon.minutes || 0);
+    const lineSummaries = lines.map(line => {
+        const pricing = findTariffPricing(line.tariffName, line.mode);
+        const allow = pricing.allowances || {};
+        const isPrep = isPrepaidTariffName(line.tariffName, line.mode);
+        const dis = line.disabledUnlimited || {};
+        const bon = line.topupBonuses || {};
+        const smsSent = Number(line.usage?.smsSent || 0) || 0;
+        const rcsMb = Number(line.usage?.rcsDataMb || 0) || 0;
 
-                    if (allow.sms.mode === 'unlimited' && !dis.sms) smsUnlimited += 1;
-                    else if (allow.sms.mode !== 'unlimited') smsSum += Math.max(0, Number(allow.sms.value || 0) - smsSent);
-                    smsSum += Number(bon.sms || 0);
-                }
-                const roamStr = String(pricing.packageInfo?.roam || '');
-                if (/bez limitu/i.test(roamStr)) roamUnlimited += 1;
-                else {
-                    const rm = roamStr.match(/(\d+(?:[.,]\d+)?)\s*GB/i);
-                    if (rm) roamGbSum += Number(rm[1].replace(',', '.'));
-                }
-
-                const digits = normalizePhone(line.phone);
-                const linePromos = promos.filter(p => normalizePhone(p.phone) === digits);
-                return { line, pricing, linePromos, isPrep };
-            });
-
-            const ussdByType = { internet: [], sms: [], minutes: [], service: [] };
-            let ussdGbSum = 0, ussdSmsSum = 0, ussdMinSum = 0;
-
-            for (const p of promos) {
-                const t = p.benefitType || 'service';
-                if (!ussdByType[t]) ussdByType[t] = [];
-                ussdByType[t].push(p);
-                const num = parseNumericBenefit(p.benefitValue);
-                if (num !== null) {
-                    if (t === 'internet') ussdGbSum += num;
-                    if (t === 'sms') ussdSmsSum += num;
-                    if (t === 'minutes') ussdMinSum += num;
-                }
-            }
-
-            const totalDataParts = [];
-            if (dataUnlimited > 0) totalDataParts.push(`${dataUnlimited}× bez limitu`);
-            const totalGbCombined = dataGbSum + ussdGbSum;
-            if (totalGbCombined > 0) totalDataParts.push(`${totalGbCombined} GB`);
-            if (dataMbSum > 0) totalDataParts.push(`${dataMbSum.toFixed(1)} MB`);
-            const dataSummary = totalDataParts.length ? totalDataParts.join(' + ') : '—';
-
-            const totalMinParts = [];
-            if (minutesUnlimited > 0) totalMinParts.push(`${minutesUnlimited}× bez limitu`);
-            if (minutesSum + ussdMinSum > 0) totalMinParts.push(`${minutesSum + ussdMinSum} min`);
-            const minSummary = totalMinParts.length ? totalMinParts.join(' + ') : '—';
-
-            const totalSmsParts = [];
-            if (smsUnlimited > 0) totalSmsParts.push(`${smsUnlimited}× bez limitu`);
-            if (smsSum + ussdSmsSum > 0) totalSmsParts.push(`${smsSum + ussdSmsSum} szt.`);
-            const smsSummary = totalSmsParts.length ? totalSmsParts.join(' + ') : '—';
-
-            const roamParts = [];
-            if (roamUnlimited > 0) roamParts.push(`${roamUnlimited}× bez limitu`);
-            if (roamGbSum > 0) roamParts.push(`${roamGbSum} GB`);
-            const roamSummary = roamParts.length ? roamParts.join(' + ') : '—';
-
-            const costParts = [];
-            if (costMonthly > 0) costParts.push(`${costMonthly} zł / mies.`);
-            if (costPrepaid > 0) costParts.push(`${costPrepaid} zł / 30 dni`);
-            const costSummary = costParts.length ? costParts.join(' + ') : '—';
-
-            const balanceTileHtml = totalPrepaidBalance > 0
-                ? `<div class="p-3.5 rounded-2xl bg-black/80 border border-emerald-500/30"><div class="text-[11px] uppercase tracking-wider text-emerald-300">Środki na kartę</div><div class="text-base font-extrabold text-emerald-300 mt-0.5">${escapeHtml(formatZl(totalPrepaidBalance))}</div></div>`
-                : '';
-
-            return `
-                <div class="forest-card rounded-3xl p-6 space-y-5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podsumowanie konta</div>
-                            <h3 class="text-xl font-bold text-white">Łączne zasoby, pakiety i koszty (${lines.length} ${lines.length === 1 ? 'numer' : 'numery'})</h3>
-                        </div>
-                        <div class="text-xs text-neutral-300 font-semibold">Koszt taryf: <span class="text-white">${escapeHtml(costSummary)}</span></div>
-                    </div>
-
-                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Internet łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(dataSummary)}</div></div>
-                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Minuty łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(minSummary)}</div></div>
-                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">SMS/MMS łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(smsSummary)}</div></div>
-                        <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Roaming UE</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(roamSummary)}</div></div>
-                        ${balanceTileHtml}
-                    </div>
-
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
-                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Zasoby wg numeru</div>
-                            ${lineSummaries.map(({ line, pricing, linePromos, isPrep }) => {
-                                const allow = pricing.allowances || {};
-                                const dis = line.disabledUnlimited || {};
-                                const bon = line.topupBonuses || {};
-                                const smsSent = Number(line.usage?.smsSent || 0);
-                                const rcsMb = Number(line.usage?.rcsDataMb || 0);
-                                const dataTxt = (allow.internet?.mode === 'unlimited' && !dis.internet) ? 'Bez limitu' : `${Number(allow.internet?.value || 0) + Number(bon.gb || 0)} ${allow.internet?.unit || 'GB'}`;
-                                const minTxt = (allow.minutes?.mode === 'unlimited' && !dis.minutes) ? 'Bez limitu' : `${Number(allow.minutes?.value || 0) + Number(bon.minutes || 0)} min`;
-                                const smsTxt = (allow.sms?.mode === 'unlimited' && !dis.sms) ? 'Bez limitu' : `${Math.max(0, Number(allow.sms?.value || 0) + Number(bon.sms || 0) - smsSent)} szt.`;
-                                return `
-                                <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10 text-xs space-y-1">
-                                    <div class="flex flex-wrap justify-between gap-2">
-                                        <span class="font-bold text-white">${escapeHtml(line.phone)}</span>
-                                        <span class="text-neutral-400">${escapeHtml(pricing.offerLabel)} · <strong class="text-white">${escapeHtml(pricing.price)} ${escapeHtml(pricing.unit)}</strong></span>
-                                    </div>
-                                    <div class="text-neutral-300">Internet: <strong>${escapeHtml(dataTxt)}</strong> · Minuty: <strong>${escapeHtml(minTxt)}</strong> · SMS/MMS: <strong>${escapeHtml(smsTxt)}</strong> · RCS: <strong>${rcsMb.toFixed(1)} MB</strong> · Roaming: <strong>${escapeHtml(pricing.packageInfo.roam)}</strong></div>
-                                    ${isPrep ? `<div class="text-emerald-300 font-mono">Saldo na kartę: <strong>${escapeHtml(formatZl(line.balance || 0))}</strong></div>` : ''}
-                                    ${linePromos.length ? `<div class="text-[11px] text-neutral-400">Kody USSD na numerze: ${linePromos.map(p => `${escapeHtml(p.code)} (${escapeHtml(p.benefitValue)})`).join(', ')}</div>` : ''}
-                                </div>
-                            `;
-                            }).join('')}
-                        </div>
-
-                        <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
-                            <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Aktywowane pakiety i promocje USSD</div>
-                            ${promos.length ? `
-                                <div class="space-y-2 text-xs">
-                                    ${['internet', 'sms', 'minutes', 'service'].filter(t => ussdByType[t]?.length).map(t => `
-                                        <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10">
-                                            <div class="font-bold text-white mb-1">${escapeHtml(benefitTypeLabel(t))}</div>
-                                            <ul class="space-y-1 text-neutral-300">
-                                                ${ussdByType[t].map(p => `<li>· <code class="text-white">${escapeHtml(p.code)}</code> — ${escapeHtml(p.label)} (<strong>${escapeHtml(p.benefitValue)}</strong>)${p.phone ? ` <span class="text-neutral-400">[${escapeHtml(p.phone)}]</span>` : ''}</li>`).join('')}
-                                            </ul>
-                                        </div>
-                                    `).join('')}
-                                </div>
-                            ` : '<div class="text-xs text-neutral-400">Brak aktywowanych kodów USSD na tym koncie.</div>'}
-                        </div>
-                    </div>
-                </div>
-            `;
+        if (isPrep) {
+            totalPrepaidBalance = normalizeBalance(totalPrepaidBalance + normalizeBalance(line.balance || 0));
         }
+        const priceNum = Number(String(pricing.price || '').replace(',', '.'));
+        if (Number.isFinite(priceNum) && priceNum > 0) {
+            if (pricing.mode === 'postpaid') costMonthly = round2(costMonthly + priceNum);
+            else costPrepaid = round2(costPrepaid + priceNum);
+        }
+
+        // Internet
+        const isDataUnlim = allow.internet?.mode === 'unlimited' && !dis.internet;
+        let lineDataTxt = 'Bez limitu';
+        if (isDataUnlim) {
+            dataUnlimited += 1;
+        } else {
+            const baseVal = Number(allow.internet?.value || 0) || 0;
+            const baseGb = allow.internet?.unit === 'MB' ? baseVal / 1024 : baseVal;
+            const bonusGb = Number(bon.gb || 0) || 0;
+            const totalGb = round2(baseGb + bonusGb);
+            dataGbSum = round2(dataGbSum + totalGb);
+            dataMbNet = round1(dataMbNet - rcsMb);
+            lineDataTxt = `${totalGb} GB`;
+        }
+
+        // Minuty
+        const isMinUnlim = allow.minutes?.mode === 'unlimited' && !dis.minutes;
+        let lineMinTxt = 'Bez limitu';
+        if (isMinUnlim) {
+            minutesUnlimited += 1;
+        } else {
+            const baseMin = Number(allow.minutes?.value || 0) || 0;
+            const bonusMin = Number(bon.minutes || 0) || 0;
+            const totalMin = round2(baseMin + bonusMin);
+            minutesSum = round2(minutesSum + totalMin);
+            lineMinTxt = `${totalMin} min`;
+        }
+
+        // SMS/MMS
+        const smsInfo = getEffectiveSmsRemaining(line, pricing);
+        let lineSmsTxt = 'Bez limitu';
+        if (smsInfo.unlimited) {
+            smsUnlimited += 1;
+        } else {
+            const remSms = Math.max(0, Number(smsInfo.remaining || 0));
+            smsSum = round2(smsSum + remSms);
+            lineSmsTxt = `${remSms} szt.`;
+        }
+
+        // Roaming UE
+        const roamStr = String(pricing.packageInfo?.roam || '');
+        if (/bez limitu/i.test(roamStr)) {
+            roamUnlimited += 1;
+        } else {
+            const rm = roamStr.match(/(\d+(?:[.,]\d+)?)\s*GB/i);
+            if (rm) roamGbSum = round2(roamGbSum + Number(rm[1].replace(',', '.')));
+        }
+
+        const digits = normalizePhone(line.phone);
+        const linePromos = activePromos.filter(p => normalizePhone(p.phone) === digits);
+        return { line, pricing, linePromos, isPrep, lineDataTxt, lineMinTxt, lineSmsTxt, rcsMb };
+    });
+
+    // Bonusy z USSD (tylko te, które nie zostały już doliczone do topupBonuses)
+    const ussdByType = { internet: [], sms: [], minutes: [], service: [] };
+    let ussdGbSum = 0, ussdSmsSum = 0, ussdMinSum = 0;
+    for (const p of activePromos) {
+        const t = p.benefitType || 'service';
+        if (!ussdByType[t]) ussdByType[t] = [];
+        ussdByType[t].push(p);
+        if (p.appliedToBonuses) continue;
+        const num = parseNumericBenefit(p.benefitValue);
+        if (num !== null) {
+            if (t === 'internet') ussdGbSum = round2(ussdGbSum + num);
+            if (t === 'sms') ussdSmsSum = round2(ussdSmsSum + num);
+            if (t === 'minutes') ussdMinSum = round2(ussdMinSum + num);
+        }
+    }
+
+    const totalDataParts = [];
+    if (dataUnlimited > 0) totalDataParts.push(`${dataUnlimited}× bez limitu`);
+    const totalGbCombined = round2(dataGbSum + ussdGbSum + (dataMbNet / 1024));
+    if (totalGbCombined > 0 || totalDataParts.length === 0) totalDataParts.push(`${Math.max(0, totalGbCombined)} GB`);
+    const dataSummary = totalDataParts.join(' + ');
+
+    const totalMinParts = [];
+    if (minutesUnlimited > 0) totalMinParts.push(`${minutesUnlimited}× bez limitu`);
+    const totalMinCombined = round2(minutesSum + ussdMinSum);
+    if (totalMinCombined > 0 || totalMinParts.length === 0) totalMinParts.push(`${totalMinCombined} min`);
+    const minSummary = totalMinParts.join(' + ');
+
+    const totalSmsParts = [];
+    if (smsUnlimited > 0) totalSmsParts.push(`${smsUnlimited}× bez limitu`);
+    const totalSmsCombined = round2(smsSum + ussdSmsSum);
+    if (totalSmsCombined > 0 || totalSmsParts.length === 0) totalSmsParts.push(`${totalSmsCombined} szt.`);
+    const smsSummary = totalSmsParts.join(' + ');
+
+    const roamParts = [];
+    if (roamUnlimited > 0) roamParts.push(`${roamUnlimited}× bez limitu`);
+    if (roamGbSum > 0) roamParts.push(`${roamGbSum} GB`);
+    const roamSummary = roamParts.length ? roamParts.join(' + ') : '—';
+
+    const costParts = [];
+    if (costMonthly > 0) costParts.push(`${formatZl(costMonthly)} / mies.`);
+    if (costPrepaid > 0) costParts.push(`${formatZl(costPrepaid)} / 30 dni`);
+    const costSummary = costParts.length ? costParts.join(' + ') : '—';
+
+    const balanceTileHtml = totalPrepaidBalance > 0
+        ? `<div class="p-3.5 rounded-2xl bg-black/80 border border-emerald-500/30"><div class="text-[11px] uppercase tracking-wider text-emerald-300">Środki na kartę</div><div class="text-base font-extrabold text-emerald-300 mt-0.5">${escapeHtml(formatZl(totalPrepaidBalance))}</div></div>`
+        : '';
+
+    return `
+        <div class="forest-card rounded-3xl p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Podsumowanie konta</div>
+                    <h3 class="text-xl font-bold text-white">Łączne zasoby, pakiety i koszty (${lines.length} ${lines.length === 1 ? 'numer' : 'numery'})</h3>
+                </div>
+                <div class="text-xs text-neutral-300 font-semibold">Koszt taryf: <span class="text-white">${escapeHtml(costSummary)}</span></div>
+            </div>
+
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Internet łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(dataSummary)}</div></div>
+                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Minuty łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(minSummary)}</div></div>
+                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">SMS/MMS łącznie</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(smsSummary)}</div></div>
+                <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10"><div class="text-[11px] uppercase tracking-wider text-neutral-400">Roaming UE</div><div class="text-base font-extrabold text-white mt-0.5">${escapeHtml(roamSummary)}</div></div>
+                ${balanceTileHtml}
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
+                    <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Zasoby wg numeru</div>
+                    ${lineSummaries.map(({ line, pricing, linePromos, isPrep, lineDataTxt, lineMinTxt, lineSmsTxt, rcsMb }) => `
+                        <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10 text-xs space-y-1">
+                            <div class="flex flex-wrap justify-between gap-2">
+                                <span class="font-bold text-white">${escapeHtml(line.phone)}</span>
+                                <span class="text-neutral-400">${escapeHtml(pricing.offerLabel)} · <strong class="text-white">${escapeHtml(pricing.price)} ${escapeHtml(pricing.unit)}</strong></span>
+                            </div>
+                            <div class="text-neutral-300">Internet: <strong>${escapeHtml(lineDataTxt)}</strong> · Minuty: <strong>${escapeHtml(lineMinTxt)}</strong> · SMS/MMS: <strong>${escapeHtml(lineSmsTxt)}</strong> · RCS: <strong>${rcsMb.toFixed(1)} MB</strong> · Roaming: <strong>${escapeHtml(pricing.packageInfo.roam)}</strong></div>
+                            ${isPrep ? `<div class="text-emerald-300 font-mono">Saldo na kartę: <strong>${escapeHtml(formatZl(line.balance || 0))}</strong></div>` : ''}
+                            ${linePromos.length ? `<div class="text-[11px] text-neutral-400">Kody USSD na numerze: ${linePromos.map(p => `${escapeHtml(p.code)} (${escapeHtml(p.benefitValue)})`).join(', ')}</div>` : ''}
+                        </div>
+                    `).join('')}
+                </div>
+
+                <div class="p-4 rounded-2xl bg-black/70 border border-white/10 space-y-2.5">
+                    <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Aktywowane pakiety i promocje USSD</div>
+                    ${activePromos.length ? `
+                        <div class="space-y-2 text-xs">
+                            ${['internet', 'sms', 'minutes', 'service'].filter(t => ussdByType[t]?.length).map(t => `
+                                <div class="p-3 rounded-xl bg-[#0e0e0e] border border-white/10">
+                                    <div class="font-bold text-white mb-1">${escapeHtml(benefitTypeLabel(t))}</div>
+                                    <ul class="space-y-1 text-neutral-300">
+                                        ${ussdByType[t].map(p => `<li>· <code class="text-white">${escapeHtml(p.code)}</code> — ${escapeHtml(p.label)} (<strong>${escapeHtml(p.benefitValue)}</strong>)${p.phone ? ` <span class="text-neutral-400">[${escapeHtml(p.phone)}]</span>` : ''}</li>`).join('')}
+                                    </ul>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '<div class="text-xs text-neutral-400">Brak aktywowanych kodów USSD na tym koncie.</div>'}
+                </div>
+            </div>
+        </div>
+    `;
+}
 
         function renderPortal() {
             const user = getCurrentUser(); const loginView = document.getElementById('portal-login-view'); const dashView = document.getElementById('portal-dashboard-view');

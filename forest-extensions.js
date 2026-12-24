@@ -2,7 +2,12 @@
   const COSTS_KEY = 'forest_costs_v1';
   const REGION_KEY = 'forest_region_prefs_v1';
   const TRASH_KEY = 'forest_trash_threads_v1';
+  const TRASH_MIRROR_KEY = 'forest_message_trash_v1';
   const ADVISORS_KEY = 'forest_advisors_v1';
+  const CALLS_KEY = 'forest_call_logs_v1';
+  const SPECIAL_RULES_KEY = 'forest_special_sms_rules_v1';
+  const NETWORK_CHANNEL_ID = 'FOREST_MOBILE_NET';
+  const NETWORK_CHANNEL_LABEL = 'FOREST Mobile (Komunikaty sieci)';
   const TRASH_TTL_DAYS = 30;
 
   const FB_PROJECT_ID = 'plan-lekcji-67743';
@@ -16,11 +21,11 @@
   ];
 
   const defaultCosts = {
-    smsPrice: 0.39,
-    mmsPrice: 0.99,
-    minutePrice: 0.69,
-    euDataMbPrice: 0.02,
-    nonEuDataMbPrice: 1.50,
+    smsPrice: 0,
+    mmsPrice: 0,
+    minutePrice: 0,
+    euDataMbPrice: 0,
+    nonEuDataMbPrice: 0,
     trashAutoDeleteDays: TRASH_TTL_DAYS
   };
 
@@ -37,6 +42,10 @@
   }
 
   function normDigits(v) { return String(v || '').replace(/\D+/g, ''); }
+  function isNetworkPeer(peer) {
+    const s = String(peer || '').trim().toLowerCase();
+    return s === 'forest mobile' || s === 'forest_mobile_net' || s === 'komunikaty sieci' || normDigits(s) === '';
+  }
   function toMoney(v) {
     const n = Number(String(v ?? 0).replace(',', '.'));
     return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
@@ -44,6 +53,37 @@
   function fmtZl(n) { return `${toMoney(n).toFixed(2).replace('.', ',')} zł`; }
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function getSessionUser() {
+    try {
+      const rawLs = localStorage.getItem('forest_session_v1');
+      let sess = rawLs ? JSON.parse(rawLs) : null;
+      if (!sess) {
+        const c = document.cookie.split('; ').find(p => p.startsWith('forest_session_v1='));
+        if (c) sess = JSON.parse(decodeURIComponent(c.split('=')[1]));
+      }
+      if (!sess?.userId) return null;
+      const users = readLs('forest_users_v1', []);
+      return users.find(u => String(u.id) === String(sess.userId)) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getUserLines(user) {
+    if (!user) return [];
+    if (Array.isArray(user.simLines) && user.simLines.length) return user.simLines;
+    if (Array.isArray(user.assignedNumbers) && user.assignedNumbers.length) {
+      return user.assignedNumbers.map(p => ({ phone: p, tariffName: user.packageName || 'Abonament — Forest 5G', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0 } }));
+    }
+    return user.phone ? [{ phone: user.phone, tariffName: user.packageName || 'Abonament — Forest 5G', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0 } }] : [];
+  }
+
+  function isPrepaidLine(line) {
+    const t = String(line?.tariffName || '').toLowerCase();
+    const m = String(line?.mode || '').toLowerCase();
+    return m === 'prepaid' || t.includes('na kart') || t.includes('start') || t.includes('max');
   }
 
   function toFsValue(val) {
@@ -60,6 +100,25 @@
       return { mapValue: { fields } };
     }
     return { stringValue: String(val) };
+  }
+
+  async function replicateUserDoc(user) {
+    try {
+      if (!user || !user.id) return;
+      const fields = {
+        id: { stringValue: String(user.id) },
+        email: { stringValue: String(user.email || '') },
+        role: { stringValue: String(user.role || 'CLIENT') },
+        simLinesJson: { stringValue: JSON.stringify(Array.isArray(user.simLines) ? user.simLines : []) },
+        updatedAt: { integerValue: String(Date.now()) }
+      };
+      const url = `${FB_FIRESTORE_BASE}/forest_users/${encodeURIComponent(String(user.id))}`;
+      await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields })
+      });
+    } catch (_) {}
   }
 
   async function replicateConfigDoc(docId, payload) {
@@ -101,6 +160,126 @@
     } catch (_) {}
   }
 
+  function fromFsValue(v) {
+    if (!v || typeof v !== 'object') return null;
+    if ('nullValue' in v) return null;
+    if ('booleanValue' in v) return Boolean(v.booleanValue);
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('stringValue' in v) return String(v.stringValue);
+    if ('arrayValue' in v) {
+      const vals = v.arrayValue?.values || [];
+      return vals.map(fromFsValue);
+    }
+    if ('mapValue' in v) {
+      const out = {};
+      const fields = v.mapValue?.fields || {};
+      for (const [k, fv] of Object.entries(fields)) {
+        out[k] = fromFsValue(fv);
+      }
+      return out;
+    }
+    return null;
+  }
+
+  function decodeFsDoc(doc) {
+    const out = {};
+    const fields = doc?.fields || {};
+    for (const [k, fv] of Object.entries(fields)) {
+      out[k] = fromFsValue(fv);
+    }
+    return out;
+  }
+
+  async function fetchFsDoc(path) {
+    try {
+      const res = await fetch(`${FB_FIRESTORE_BASE}/${path}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      return decodeFsDoc(json);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function fetchFsCollection(collectionName) {
+    try {
+      const res = await fetch(`${FB_FIRESTORE_BASE}/${collectionName}?pageSize=200`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const docs = Array.isArray(json?.documents) ? json.documents : [];
+      return docs.map(d => {
+        const idFromName = String(d.name || '').split('/').pop();
+        const decoded = decodeFsDoc(d);
+        return { id: decoded.id || idFromName, ...decoded };
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  let __forestHydrating = false;
+  async function hydrateFromFirestore() {
+    if (__forestHydrating) return;
+    __forestHydrating = true;
+    try {
+      const [costsDoc, regionDoc, trashDoc, advisorsDoc, rulesDoc, carriersDoc, msgsList] = await Promise.all([
+        fetchFsDoc('forest_config/costs'),
+        fetchFsDoc('forest_config/region_prefs'),
+        fetchFsDoc('forest_config/trash'),
+        fetchFsDoc('forest_config/advisors'),
+        fetchFsDoc('forest_config/special_sms_rules'),
+        fetchFsDoc('forest_config/carriers'),
+        fetchFsCollection('forest_messages')
+      ]);
+
+      if (costsDoc) {
+        const { updatedAtMs, ...cleanCosts } = costsDoc;
+        writeLs(COSTS_KEY, { ...defaultCosts, ...cleanCosts });
+      }
+      if (regionDoc && regionDoc.prefs && typeof regionDoc.prefs === 'object') {
+        writeLs(REGION_KEY, regionDoc.prefs);
+      }
+      if (trashDoc && Array.isArray(trashDoc.items)) {
+        writeLs(TRASH_KEY, trashDoc.items);
+        writeLs(TRASH_MIRROR_KEY, trashDoc.items);
+      }
+      if (advisorsDoc && Array.isArray(advisorsDoc.items)) {
+        writeLs(ADVISORS_KEY, advisorsDoc.items);
+        syncAdvisorsToUsers();
+      }
+      if (rulesDoc && Array.isArray(rulesDoc.items)) {
+        writeLs(SPECIAL_RULES_KEY, rulesDoc.items);
+      }
+      if (carriersDoc && Array.isArray(carriersDoc.items)) {
+        writeLs('forest_carriers_v1', carriersDoc.items);
+      }
+      if (Array.isArray(msgsList)) {
+        const sorted = msgsList.sort((a, b) => Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0));
+        writeLs('forest_messages_v1', sorted);
+        if (typeof window.__forestReloadMessagesCache === 'function') {
+          window.__forestReloadMessagesCache(sorted);
+        }
+      }
+
+      renderAccountSummaryWidget();
+      renderVoiceCallsPanel();
+      renderSpecialSmsRulesPane();
+      renderSpecialSmsClientBox();
+      renderCostsPane();
+      renderBroadcastPane();
+      renderAdvisorsPane();
+      renderTrashPanel();
+      injectNetworkBroadcastThreadInDom();
+      removeTrashedThreadNodesFromDom();
+      if (typeof window.__forestRenderCarriersFromFirestore === 'function') {
+        window.__forestRenderCarriersFromFirestore();
+      }
+    } finally {
+      __forestHydrating = false;
+    }
+  }
+
   function getCosts() { return { ...defaultCosts, ...readLs(COSTS_KEY, {}) }; }
   function setCosts(c) {
     const merged = { ...defaultCosts, ...c };
@@ -114,16 +293,43 @@
     replicateConfigDoc('region_prefs', { prefs: p });
   }
 
-  function getTrashThreads() { return readLs(TRASH_KEY, []); }
+  function getTrashThreads() {
+    const primary = readLs(TRASH_KEY, null);
+    if (Array.isArray(primary)) return primary;
+    const mirror = readLs(TRASH_MIRROR_KEY, []);
+    return Array.isArray(mirror) ? mirror : [];
+  }
   function setTrashThreads(t) {
-    writeLs(TRASH_KEY, t);
-    replicateConfigDoc('trash', { items: t });
+    const arr = Array.isArray(t) ? t : [];
+    writeLs(TRASH_KEY, arr);
+    writeLs(TRASH_MIRROR_KEY, arr);
+    replicateConfigDoc('trash', { items: arr });
+  }
+
+  function getTrashedMessageIdsSet() {
+    const ids = new Set();
+    for (const item of getTrashThreads()) {
+      for (const m of (item.messages || [])) {
+        if (m && m.id) ids.add(String(m.id));
+      }
+    }
+    return ids;
   }
 
   function getAdvisors() { return readLs(ADVISORS_KEY, []); }
   function setAdvisors(a) {
     writeLs(ADVISORS_KEY, a);
     replicateConfigDoc('advisors', { items: a });
+  }
+
+  function getCallLogs() { return readLs(CALLS_KEY, []); }
+  function setCallLogs(logs) { writeLs(CALLS_KEY, logs); }
+
+  function getSpecialSmsRules() { return readLs(SPECIAL_RULES_KEY, []); }
+  function setSpecialSmsRules(rules) {
+    const arr = Array.isArray(rules) ? rules : [];
+    writeLs(SPECIAL_RULES_KEY, arr);
+    replicateConfigDoc('special_sms_rules', { items: arr });
   }
 
   function purgeExpiredTrash() {
@@ -170,87 +376,327 @@
     } catch (_) {}
   }
 
+  function findPlanForLine(line, offers) {
+    const tariffClean = String(line?.tariffName || '')
+      .replace(/^(Abonament|Na kartę|Na karte)\s*[—-]\s*/i, '')
+      .trim()
+      .toLowerCase();
+    if (!offers || typeof offers !== 'object') return null;
+    const order = isPrepaidLine(line) ? ['prepaid', 'postpaid'] : ['postpaid', 'prepaid'];
+    for (const m of order) {
+      const hit = (offers[m] || []).find(p => String(p.name || '').trim().toLowerCase() === tariffClean);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function computeAccountSummary(user) {
+    const lines = getUserLines(user);
+    const promos = Array.isArray(user?.ussdPromotions) ? user.ussdPromotions : [];
+    let totalBalance = 0;
+    let bonusGb = 0;
+    let bonusMinutes = 0;
+    let bonusSms = 0;
+    let packageGb = 0;
+    let packageMinutes = 0;
+    let packageSms = 0;
+    let smsSent = 0;
+    let rcsDataMb = 0;
+    let unlimitedLines = 0;
+    let unlimitedMinutesLines = 0;
+
+    const offers = readLs('forest_offers_v1', null);
+    for (const line of lines) {
+      totalBalance = toMoney(totalBalance + toMoney(line.balance || 0));
+      const bon = line.topupBonuses || {};
+      bonusGb += Number(bon.gb || 0) || 0;
+      bonusMinutes += Number(bon.minutes || 0) || 0;
+      bonusSms += Number(bon.sms || 0) || 0;
+      smsSent += Number(line.usage?.smsSent || 0) || 0;
+      rcsDataMb += Number(line.usage?.rcsDataMb || 0) || 0;
+
+      const foundPlan = findPlanForLine(line, offers);
+      const allow = foundPlan?.allowances;
+      const dis = line.disabledUnlimited || {};
+      if (allow) {
+        if (allow.internet?.mode === 'unlimited' && !dis.internet) unlimitedLines++;
+        else if (allow.internet?.mode === 'custom') packageGb += allow.internet.unit === 'MB' ? (Number(allow.internet.value || 0) / 1024) : Number(allow.internet.value || 0);
+
+        if (allow.minutes?.mode === 'unlimited' && !dis.minutes) unlimitedMinutesLines++;
+        else if (allow.minutes?.mode === 'custom') packageMinutes += Number(allow.minutes.value || 0);
+
+        if (allow.sms?.mode === 'custom') packageSms += Number(allow.sms.value || 0);
+      }
+    }
+
+    for (const p of promos) {
+      const m = String(p.benefitValue || '').match(/(\d+(?:[.,]\d+)?)/);
+      const val = m ? Number(m[1].replace(',', '.')) : 0;
+      if (!val) continue;
+      if (p.benefitType === 'internet') bonusGb += val;
+      if (p.benefitType === 'minutes') bonusMinutes += val;
+      if (p.benefitType === 'sms') bonusSms += val;
+    }
+
+    return {
+      linesCount: lines.length,
+      totalBalance: toMoney(totalBalance),
+      packageGb: Math.round(packageGb * 100) / 100,
+      bonusGb: Math.round(bonusGb * 100) / 100,
+      totalGb: Math.round((packageGb + bonusGb) * 100) / 100,
+      packageMinutes,
+      bonusMinutes,
+      totalMinutes: packageMinutes + bonusMinutes,
+      unlimitedMinutesLines,
+      packageSms,
+      bonusSms,
+      smsSent,
+      totalSms: Math.max(0, packageSms + bonusSms - smsSent),
+      rcsDataMb: Math.round(rcsDataMb * 10) / 10,
+      unlimitedLines
+    };
+  }
+
+  function formatCallSourceLabel(sourceCode, charged) {
+    const parts = String(sourceCode || '').split('+').filter(Boolean);
+    const map = {
+      pakiet: 'Pakiet',
+      bonusy: 'Bonus',
+      konto_minuty: 'Środki na koncie',
+      konto_sms_mms: 'Środki na koncie (SMS/MMS)',
+      bonusy_ue: 'Bonus UE',
+      konto_ue: 'Środki na koncie (UE)',
+      konto_poza_ue: 'Środki na koncie (poza UE)'
+    };
+    const labels = parts.map(p => map[p] || p);
+    const base = labels.length ? labels.join(' → ') : 'Pakiet';
+    return charged > 0 ? `${base} (${fmtZl(charged)})` : base;
+  }
+
+  // Kolejność rozliczeń: pakiet -> bonusy -> środki z konta wg cennika
   function chargeFromLineOrPackage(senderDigits, opts) {
     const { kind = 'sms', units = 1, sizeMb = 0, isMms = false, userId = null } = opts || {};
     const costs = getCosts();
     const regionPrefs = getRegionPrefs();
     const users = readLs('forest_users_v1', []);
-    if (!Array.isArray(users) || !users.length) return { ok: true, charged: 0, source: 'brak_konta' };
+    if (!Array.isArray(users) || !users.length) {
+      return { ok: true, charged: 0, fromPackage: 0, fromBonus: 0, fromBalance: 0, source: 'brak_konta', sourceLabel: 'Brak konta' };
+    }
 
+    const cleanSender = normDigits(senderDigits);
     const uIdx = userId
       ? users.findIndex(u => String(u.id) === String(userId))
-      : users.findIndex(u => Array.isArray(u.simLines) && u.simLines.some(l => normDigits(l.phone) === senderDigits));
-    if (uIdx === -1) return { ok: true, charged: 0, source: 'brak_uzytkownika' };
+      : users.findIndex(u => Array.isArray(u.simLines) && u.simLines.some(l => normDigits(l.phone) === cleanSender));
+    if (uIdx === -1) {
+      return { ok: true, charged: 0, fromPackage: 0, fromBonus: 0, fromBalance: 0, source: 'brak_uzytkownika', sourceLabel: 'Brak użytkownika' };
+    }
 
     const user = users[uIdx];
     const lines = Array.isArray(user.simLines) ? user.simLines : [];
-    const lIdx = lines.findIndex(l => normDigits(l.phone) === senderDigits);
-    if (lIdx === -1) return { ok: true, charged: 0, source: 'brak_numeru' };
+    const lIdx = cleanSender
+      ? lines.findIndex(l => normDigits(l.phone) === cleanSender)
+      : (lines.length ? 0 : -1);
+    if (lIdx === -1) {
+      return { ok: true, charged: 0, fromPackage: 0, fromBonus: 0, fromBalance: 0, source: 'brak_numeru', sourceLabel: 'Brak numeru' };
+    }
 
     const line = lines[lIdx];
+    const offers = readLs('forest_offers_v1', null);
+    const plan = findPlanForLine(line, offers);
+    const allow = plan?.allowances || {};
+
     const reg = regionPrefs[String(user.id)] || { mode: 'eu', country: 'Polska' };
     const isOutsideEu = reg.mode === 'outside_eu';
 
+    const bonuses = {
+      gb: Number(line.topupBonuses?.gb || 0) || 0,
+      minutes: Number(line.topupBonuses?.minutes || 0) || 0,
+      sms: Number(line.topupBonuses?.sms || 0) || 0
+    };
+    const usage = {
+      smsSent: Number(line.usage?.smsSent || 0) || 0,
+      rcsDataMb: Number(line.usage?.rcsDataMb || 0) || 0,
+      minutesUsed: Number(line.usage?.minutesUsed || 0) || 0
+    };
+
     let charged = 0;
-    let source = 'pakiet';
+    let fromPackage = 0;
+    let fromBonus = 0;
+    let fromBalance = 0;
+    const sources = [];
 
     if (kind === 'sms') {
-      const unitPrice = isMms ? toMoney(costs.mmsPrice) : toMoney(costs.smsPrice);
-      const balance = toMoney(line.balance || 0);
-      if (balance >= unitPrice) {
-        line.balance = toMoney(balance - unitPrice);
-        charged = unitPrice;
-        source = 'konto_sms_mms';
+      const need = Math.max(1, Number(units || 1));
+      const disSms = Boolean(line.disabledUnlimited?.sms);
+      const hasUnlimitedSms = allow.sms?.mode === 'unlimited' && !disSms;
+
+      let remNeed = need;
+      if (hasUnlimitedSms) {
+        fromPackage = remNeed;
+        remNeed = 0;
+        sources.push('pakiet');
+      } else if (allow.sms?.mode === 'custom') {
+        const baseSms = Math.max(0, Number(allow.sms.value || 0));
+        const remPkgSms = Math.max(0, baseSms - usage.smsSent);
+        if (remPkgSms > 0) {
+          const takePkg = Math.min(remPkgSms, remNeed);
+          fromPackage += takePkg;
+          remNeed -= takePkg;
+          sources.push('pakiet');
+        }
+      }
+
+      if (remNeed > 0 && bonuses.sms > 0) {
+        const takeBonus = Math.min(bonuses.sms, remNeed);
+        bonuses.sms -= takeBonus;
+        fromBonus += takeBonus;
+        remNeed -= takeBonus;
+        sources.push('bonusy');
+      }
+      usage.smsSent += need;
+
+      if (remNeed > 0) {
+        const unitPrice = isMms ? toMoney(costs.mmsPrice) : toMoney(costs.smsPrice);
+        const totalCost = toMoney(remNeed * unitPrice);
+        const balance = toMoney(line.balance || 0);
+        const paid = Math.min(balance, totalCost);
+        line.balance = toMoney(balance - paid);
+        fromBalance = paid;
+        charged = paid;
+        sources.push('konto_sms_mms');
       }
     } else if (kind === 'minutes') {
-      const totalCost = toMoney(Number(units || 1) * toMoney(costs.minutePrice));
-      const balance = toMoney(line.balance || 0);
-      if (balance >= totalCost) {
-        line.balance = toMoney(balance - totalCost);
-        charged = totalCost;
-        source = 'konto_minuty';
+      const needMin = Math.max(0.01, Number(units || 1));
+      const disMin = Boolean(line.disabledUnlimited?.minutes);
+      const hasUnlimitedMin = allow.minutes?.mode === 'unlimited' && !disMin;
+
+      let remMin = needMin;
+      if (hasUnlimitedMin) {
+        fromPackage = needMin;
+        remMin = 0;
+        sources.push('pakiet');
+      } else if (allow.minutes?.mode === 'custom') {
+        const baseMin = Math.max(0, Number(allow.minutes.value || 0));
+        const remPkgMin = Math.max(0, baseMin - usage.minutesUsed);
+        if (remPkgMin > 0) {
+          const takePkg = Math.min(remPkgMin, remMin);
+          fromPackage = Math.round(takePkg * 100) / 100;
+          remMin = Math.max(0, Math.round((remMin - takePkg) * 100) / 100);
+          sources.push('pakiet');
+        }
+      }
+
+      if (remMin > 0 && bonuses.minutes > 0) {
+        const takeBonus = Math.min(bonuses.minutes, remMin);
+        bonuses.minutes = Math.max(0, Math.round((bonuses.minutes - takeBonus) * 100) / 100);
+        fromBonus = Math.round(takeBonus * 100) / 100;
+        remMin = Math.max(0, Math.round((remMin - takeBonus) * 100) / 100);
+        sources.push('bonusy');
+      }
+
+      usage.minutesUsed = Math.round((usage.minutesUsed + needMin) * 100) / 100;
+
+      if (remMin > 0) {
+        const totalCost = toMoney(remMin * toMoney(costs.minutePrice));
+        const balance = toMoney(line.balance || 0);
+        const paid = Math.min(balance, totalCost);
+        line.balance = toMoney(balance - paid);
+        fromBalance = paid;
+        charged = paid;
+        sources.push('konto_minuty');
       }
     } else if (kind === 'data' || kind === 'attachment') {
       const mb = Math.max(0.1, Number(sizeMb || 0.5));
-      line.usage = { ...(line.usage || { smsSent: 0, rcsDataMb: 0 }), rcsDataMb: Math.round((Number(line.usage?.rcsDataMb || 0) + mb) * 10) / 10 };
-      const bonuses = line.topupBonuses || { gb: 0, minutes: 0, sms: 0 };
+      usage.rcsDataMb = Math.round((usage.rcsDataMb + mb) * 10) / 10;
       const gbNeeded = mb / 1024;
-      if (!isOutsideEu && Number(bonuses.gb || 0) >= gbNeeded) {
-        bonuses.gb = Math.max(0, Math.round((Number(bonuses.gb || 0) - gbNeeded) * 10000) / 10000);
-        line.topupBonuses = bonuses;
-        source = 'pakiet_ue';
+
+      if (!isOutsideEu && bonuses.gb >= gbNeeded) {
+        bonuses.gb = Math.max(0, Math.round((bonuses.gb - gbNeeded) * 10000) / 10000);
+        fromBonus = gbNeeded;
+        sources.push('bonusy_ue');
       } else {
         const ratePerMb = isOutsideEu ? toMoney(costs.nonEuDataMbPrice) : toMoney(costs.euDataMbPrice);
         const cost = toMoney(mb * ratePerMb);
         const balance = toMoney(line.balance || 0);
-        line.balance = toMoney(Math.max(0, balance - cost));
-        charged = Math.min(balance, cost);
-        source = isOutsideEu ? 'konto_poza_ue' : 'konto_ue';
+        const paid = Math.min(balance, cost);
+        line.balance = toMoney(balance - paid);
+        fromBalance = paid;
+        charged = paid;
+        sources.push(isOutsideEu ? 'konto_poza_ue' : 'konto_ue');
       }
     }
 
+    line.topupBonuses = bonuses;
+    line.usage = usage;
     lines[lIdx] = line;
     users[uIdx].simLines = lines;
     writeLs('forest_users_v1', users);
-    return { ok: true, charged, source, isOutsideEu, country: reg.country || 'Polska' };
+    try {
+      const updatedUser = users[uIdx];
+      if (updatedUser) {
+        const curSession = readLs('forest_session_v1', null) || readLs('forest_current_user_v1', null);
+        if (curSession && String(curSession.id) === String(updatedUser.id)) {
+          const mergedSession = Object.assign({}, curSession, { simLines: updatedUser.simLines, balance: updatedUser.balance });
+          try { localStorage.setItem('forest_session_v1', JSON.stringify(mergedSession)); } catch (_) {}
+        }
+        replicateUserDoc(updatedUser);
+      }
+    } catch (_) {}
+
+    const sourceCode = sources.join('+') || 'pakiet';
+    return {
+      ok: true,
+      charged,
+      fromPackage,
+      fromBonus,
+      fromBalance,
+      source: sourceCode,
+      sourceLabel: formatCallSourceLabel(sourceCode, charged),
+      isOutsideEu,
+      country: reg.country || 'Polska',
+      phone: line.phone
+    };
+  }
+
+  function isMsgInTrash(msg, trashList) {
+    if (!msg) return false;
+    const trashedIds = new Set();
+    let hasNet = false;
+    for (const item of trashList) {
+      if (item.isNetwork || item.peerDigits === NETWORK_CHANNEL_ID) hasNet = true;
+      for (const m of (item.messages || [])) {
+        if (m && m.id) trashedIds.add(String(m.id));
+      }
+    }
+    if (msg.id && trashedIds.has(String(msg.id))) return true;
+    const isNetMsg = Boolean(msg.isNetworkBroadcast || String(msg.fromPhone || '').toLowerCase() === 'forest mobile');
+    return hasNet && isNetMsg;
   }
 
   function moveThreadToTrash(peerDigits, peerDisplay) {
-    const cleanPeer = normDigits(peerDigits);
+    const isNet = isNetworkPeer(peerDisplay) || String(peerDigits || '').toUpperCase() === NETWORK_CHANNEL_ID;
+    const cleanPeer = isNet ? NETWORK_CHANNEL_ID : normDigits(peerDigits);
     if (!cleanPeer) return;
+
     const msgs = readLs('forest_messages_v1', []);
-    const threadMsgs = msgs.filter(m => normDigits(m.fromPhone) === cleanPeer || normDigits(m.toPhone) === cleanPeer);
+    const threadMsgs = isNet
+      ? msgs.filter(m => m.isNetworkBroadcast || String(m.fromPhone || '').toLowerCase() === 'forest mobile')
+      : msgs.filter(m => !m.isNetworkBroadcast && (normDigits(m.fromPhone) === cleanPeer || normDigits(m.toPhone) === cleanPeer));
+
     const trash = getTrashThreads();
     trash.unshift({
       id: `trash_${Date.now()}_${cleanPeer}`,
       peerDigits: cleanPeer,
-      peerDisplay: peerDisplay || cleanPeer,
+      peerDisplay: isNet ? NETWORK_CHANNEL_LABEL : (peerDisplay || cleanPeer),
+      isNetwork: isNet,
       deletedAtMs: Date.now(),
       messages: threadMsgs
     });
     setTrashThreads(trash);
 
-    const remaining = msgs.filter(m => !(normDigits(m.fromPhone) === cleanPeer || normDigits(m.toPhone) === cleanPeer));
+    const remaining = isNet
+      ? msgs.filter(m => !(m.isNetworkBroadcast || String(m.fromPhone || '').toLowerCase() === 'forest mobile'))
+      : msgs.filter(m => m.isNetworkBroadcast || !(normDigits(m.fromPhone) === cleanPeer || normDigits(m.toPhone) === cleanPeer));
     writeLs('forest_messages_v1', remaining);
 
     try {
@@ -269,6 +715,390 @@
     if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(remaining);
     renderTrashPanel();
     if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
+    removeTrashedThreadNodesFromDom();
+  }
+
+  function removeTrashedThreadNodesFromDom() {
+    const trash = getTrashThreads();
+    const trashedIds = new Set(trash.map(t => String(t.peerDigits || '').trim().toUpperCase()));
+    const trashedDigits = new Set(trash.map(t => normDigits(t.peerDigits)).filter(Boolean));
+    const hasTrashedNet = trash.some(t => t.isNetwork || t.peerDigits === NETWORK_CHANNEL_ID);
+
+    document.querySelectorAll('#threads-list > *, #messages-threads-list > *, .message-thread-item').forEach(el => {
+      const attrPeer = String(el.dataset?.threadPeer || el.dataset?.peer || '').trim();
+      const attrUpper = attrPeer.toUpperCase();
+      const attrDigits = normDigits(attrPeer);
+      const txt = (el.textContent || '').toLowerCase();
+
+      if (hasTrashedNet && (attrUpper === NETWORK_CHANNEL_ID || txt.includes('forest mobile') || txt.includes('komunikaty sieci'))) {
+        el.remove();
+        return;
+      }
+      if (trashedIds.has(attrUpper) || (attrDigits && trashedDigits.has(attrDigits))) {
+        el.remove();
+      }
+    });
+  }
+
+  function renderAccountSummaryWidget() {
+    const servicesPane = document.getElementById('tab-services');
+    const user = getSessionUser();
+    if (!servicesPane || !user || user.role === 'ADMIN') return;
+    const s = computeAccountSummary(user);
+
+    let box = document.getElementById('forest-account-summary-widget');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'forest-account-summary-widget';
+      box.className = 'forest-card rounded-3xl p-5 sm:p-6 space-y-3 mb-4';
+      servicesPane.prepend(box);
+    }
+
+    const minLabel = s.unlimitedMinutesLines > 0
+      ? `${s.unlimitedMinutesLines}× bez limitu${s.totalMinutes > 0 ? ` + ${s.totalMinutes} min` : ''}`
+      : `${s.totalMinutes} min`;
+
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Podsumowanie konta (łącznie)</div>
+          <h4 class="text-lg font-bold text-white">Pakiety, bonusy i środki na koncie</h4>
+        </div>
+        <span class="text-xs text-neutral-400">Numery: <strong class="text-white">${s.linesCount}</strong></span>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="p-3.5 rounded-2xl bg-black border border-white/15">
+          <div class="text-neutral-400">Internet (pakiet + bonus)</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${s.unlimitedLines > 0 ? `${s.unlimitedLines}× bez limitu + ` : ''}${s.totalGb} GB</div>
+          <div class="text-[10px] text-neutral-400">Bonus: ${s.bonusGb} GB · RCS: ${s.rcsDataMb} MB</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-black border border-white/15">
+          <div class="text-neutral-400">Minuty (pakiet + bonus)</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${esc(minLabel)}</div>
+          <div class="text-[10px] text-neutral-400">Pakiet: ${s.packageMinutes} · Bonus: ${s.bonusMinutes}</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-black border border-white/15">
+          <div class="text-neutral-400">SMS/MMS pozostałe</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${s.totalSms} szt.</div>
+          <div class="text-[10px] text-neutral-400">Bonus: ${s.bonusSms} · Wysłane: ${s.smsSent}</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-black border border-emerald-500/30">
+          <div class="text-emerald-300">Środki na koncie</div>
+          <div class="text-base font-extrabold text-emerald-300 mt-0.5">${esc(fmtZl(s.totalBalance))}</div>
+          <div class="text-[10px] text-neutral-400">Kolejność: pakiet → bonus → konto</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function injectNetworkBroadcastThreadInDom() {
+    const threadsList = document.getElementById('threads-list');
+    const user = getSessionUser();
+    if (!threadsList || !user || user.role === 'ADMIN') return;
+
+    const trash = getTrashThreads();
+    const netTrashed = trash.some(t => t.isNetwork || t.peerDigits === NETWORK_CHANNEL_ID);
+    if (netTrashed) {
+      document.getElementById('forest-network-thread-item')?.remove();
+      return;
+    }
+
+    const msgs = readLs('forest_messages_v1', []);
+    const myDigits = new Set(getUserLines(user).map(l => normDigits(l.phone)).filter(Boolean));
+    const netMsgs = msgs.filter(m => {
+      if (isMsgInTrash(m, trash)) return false;
+      if (!(m.isNetworkBroadcast || String(m.fromPhone || '').toLowerCase() === 'forest mobile')) return false;
+      const toD = normDigits(m.toPhone);
+      return !toD || myDigits.has(toD);
+    });
+
+    if (!netMsgs.length) {
+      document.getElementById('forest-network-thread-item')?.remove();
+      return;
+    }
+
+    const lastMsg = netMsgs[netMsgs.length - 1];
+    let item = document.getElementById('forest-network-thread-item');
+    if (!item) {
+      item = document.createElement('button');
+      item.type = 'button';
+      item.id = 'forest-network-thread-item';
+      item.dataset.threadPeer = NETWORK_CHANNEL_ID;
+      item.className = 'w-full text-left p-3 rounded-xl border border-emerald-400/40 bg-emerald-950/30 text-white hover:border-emerald-300 transition-colors mb-1.5';
+      threadsList.prepend(item);
+    }
+    item.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-xs text-emerald-300 truncate">${esc(NETWORK_CHANNEL_LABEL)}</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400 text-black">SIEĆ</span>
+      </div>
+      <div class="text-[11px] text-neutral-300 truncate mt-1">${esc(lastMsg.text || '')}</div>
+    `;
+
+    item.onclick = () => {
+      const peerEl = document.getElementById('active-thread-peer');
+      const metaEl = document.getElementById('active-thread-meta');
+      const msgsBox = document.getElementById('thread-messages-list');
+      const replyInput = document.getElementById('thread-reply-input');
+      const replySubmit = document.getElementById('thread-reply-submit');
+      const menuBtn = document.getElementById('thread-menu-btn');
+
+      if (peerEl) peerEl.textContent = NETWORK_CHANNEL_LABEL;
+      if (metaEl) metaEl.textContent = 'Oficjalne komunikaty sieciowe SMS/MMS od FOREST Mobile (możesz przenieść do kosza)';
+      if (menuBtn) menuBtn.disabled = false;
+      if (replyInput) replyInput.disabled = true;
+      if (replySubmit) replySubmit.disabled = true;
+
+      if (msgsBox) {
+        msgsBox.innerHTML = netMsgs.map(m => `
+          <div class="flex justify-start">
+            <div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-xs bg-emerald-950/50 text-white border border-emerald-400/30">
+              <div class="font-bold text-emerald-300 text-[11px] mb-0.5">FOREST Mobile</div>
+              <div class="whitespace-pre-wrap break-words">${esc(m.text || '')}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+    };
+  }
+
+  function renderVoiceCallsPanel() {
+    const listEl = document.getElementById('forest-calls-history');
+    const selEl = document.getElementById('call-sender-select');
+    const user = getSessionUser();
+    if (selEl && user && user.role !== 'ADMIN') {
+      const lines = getUserLines(user);
+      const prev = selEl.value;
+      selEl.innerHTML = lines.map(l => `<option value="${esc(normDigits(l.phone))}">${esc(l.phone)} (${esc(l.tariffName || 'Taryfa')})</option>`).join('');
+      if (prev) selEl.value = prev;
+    }
+    if (!listEl) return;
+    const logs = getCallLogs();
+    if (!logs.length) {
+      listEl.innerHTML = '<div class="text-neutral-500 p-3 rounded-xl bg-black border border-white/10">Brak historii połączeń głosowych.</div>';
+      return;
+    }
+    listEl.innerHTML = logs.slice(0, 20).map(c => {
+      const srcLabel = c.sourceLabel || formatCallSourceLabel(c.source, c.charged);
+      return `
+        <div class="p-3 rounded-xl bg-black border border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <strong class="text-white">${esc(c.fromPhone)}</strong> → <strong class="text-emerald-300">${esc(c.toPhone)}</strong>
+            <div class="text-[11px] text-neutral-400">${esc(c.dateStr || '')} · Źródło: <span class="text-white">${esc(srcLabel)}</span></div>
+          </div>
+          <div class="text-right">
+            <div class="font-mono font-bold text-white">${c.minutes} min ${c.seconds} s</div>
+            <div class="text-[11px] text-neutral-300">${Number(c.charged || 0) > 0 ? `Pobrano: ${esc(fmtZl(c.charged))}` : '0,00 zł (pakiet/bonus)'}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function injectVoiceCallsTab() {
+    const portalTabs = document.querySelector('#panel-klienta .flex.flex-wrap.gap-2.p-1\\.5');
+    const dashView = document.getElementById('portal-dashboard-view');
+    if (!portalTabs || !dashView || document.getElementById('tab-calls-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'tab-calls-btn';
+    btn.className = 'portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white';
+    btn.dataset.tab = 'tab-calls';
+    btn.textContent = 'Rozmowy głosowe';
+    portalTabs.appendChild(btn);
+
+    const pane = document.createElement('div');
+    pane.id = 'tab-calls';
+    pane.className = 'portal-pane hidden space-y-6';
+    pane.innerHTML = `
+      <form id="forest-voice-call-form" class="forest-card rounded-3xl p-6 space-y-4">
+        <div>
+          <h3 class="text-xl font-bold text-white">Rozmowy głosowe</h3>
+          <p class="text-xs text-neutral-400 mt-1">Wybierz numer, wpisz numer docelowy oraz czas trwania (minuty i sekundy). Zużycie jest rozliczane w kolejności: pakiet → bonusy → środki z konta.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <select id="call-sender-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white"></select>
+          <input type="tel" id="call-target-phone" required placeholder="Numer odbiorcy (np. 500 600 700)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="number" id="call-minutes" min="0" value="1" placeholder="Minuty" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="number" id="call-seconds" min="0" max="59" value="30" placeholder="Sekundy (0-59)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+        </div>
+        <button type="submit" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Wykonaj połączenie i rozlicz</button>
+        <div id="forest-call-feedback" class="hidden text-xs text-emerald-300"></div>
+      </form>
+      <div class="forest-card rounded-3xl p-6 space-y-3">
+        <h4 class="text-base font-bold text-white">Historia połączeń</h4>
+        <div id="forest-calls-history" class="space-y-2"></div>
+      </div>
+    `;
+    dashView.appendChild(pane);
+
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.portal-tab').forEach(t => { t.classList.remove('active'); t.classList.add('text-neutral-400'); });
+      btn.classList.add('active'); btn.classList.remove('text-neutral-400');
+      document.querySelectorAll('.portal-pane').forEach(p => p.classList.add('hidden'));
+      pane.classList.remove('hidden');
+      renderVoiceCallsPanel();
+    });
+
+    document.getElementById('forest-voice-call-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = getSessionUser();
+      if (!user || user.role === 'ADMIN') return;
+      const senderDigits = document.getElementById('call-sender-select')?.value || '';
+      const toPhone = (document.getElementById('call-target-phone')?.value || '').trim();
+      const minutes = Math.max(0, Number(document.getElementById('call-minutes')?.value || 0));
+      const seconds = Math.min(59, Math.max(0, Number(document.getElementById('call-seconds')?.value || 0)));
+      const totalUnits = Math.max(0.1, Math.ceil((minutes + seconds / 60) * 100) / 100);
+      if (!toPhone) return;
+
+      const charge = chargeFromLineOrPackage(senderDigits, { kind: 'minutes', units: totalUnits, userId: user.id });
+      const logs = getCallLogs();
+      logs.unshift({
+        id: `call_${Date.now()}`,
+        fromPhone: charge.phone || senderDigits,
+        toPhone,
+        minutes,
+        seconds,
+        charged: charge.charged,
+        fromPackage: charge.fromPackage,
+        fromBonus: charge.fromBonus,
+        fromBalance: charge.fromBalance,
+        source: charge.source,
+        sourceLabel: charge.sourceLabel,
+        dateStr: new Date().toLocaleString('pl-PL')
+      });
+      setCallLogs(logs);
+      try {
+        if (typeof window.renderPortal === 'function') window.renderPortal();
+        if (typeof window.__forestSyncPortalState === 'function') window.__forestSyncPortalState();
+      } catch (_) {}
+      renderVoiceCallsPanel();
+      renderAccountSummaryWidget();
+
+      const fb = document.getElementById('forest-call-feedback');
+      if (fb) {
+        fb.textContent = `Połączenie ${minutes} min ${seconds} s do ${toPhone} rozliczone: ${charge.sourceLabel}.`;
+        fb.classList.remove('hidden');
+      }
+      e.target.reset();
+    });
+  }
+
+  function renderSpecialSmsClientBox() {
+    const messagesTab = document.getElementById('tab-messages');
+    const user = getSessionUser();
+    if (!messagesTab || !user || user.role === 'ADMIN') return;
+
+    let box = document.getElementById('forest-special-sms-client-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'forest-special-sms-client-box';
+      box.className = 'forest-card rounded-3xl p-5 sm:p-6 space-y-3 mt-4';
+      messagesTab.appendChild(box);
+    }
+
+    const lines = getUserLines(user);
+    box.innerHTML = `
+      <div>
+        <h4 class="text-base font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px]">sms</span>SMS specjalne i kody bonusowe</h4>
+        <p class="text-xs text-neutral-400">Wpisz samodzielnie numer specjalny oraz treść SMS zgodnie z regułami ustalonymi przez administratora.</p>
+      </div>
+      <form id="forest-special-sms-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+        <select id="special-sms-sender" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
+          ${lines.map(l => `<option value="${esc(normDigits(l.phone))}">${esc(l.phone)}</option>`).join('')}
+        </select>
+        <input type="text" id="special-sms-number" required placeholder="Numer specjalny (np. 8010)" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white font-mono">
+        <input type="text" id="special-sms-body" required placeholder="Treść SMS (np. BONUS)" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
+        <button type="submit" class="px-5 py-2.5 rounded-full bg-white text-black font-semibold hover:bg-neutral-200">Wyślij SMS</button>
+      </form>
+      <div id="forest-special-sms-feedback" class="hidden text-xs text-emerald-300"></div>
+    `;
+
+    document.getElementById('forest-special-sms-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const senderDigits = document.getElementById('special-sms-sender')?.value || '';
+      const targetNum = normDigits(document.getElementById('special-sms-number')?.value || '');
+      const bodyText = (document.getElementById('special-sms-body')?.value || '').trim();
+      const fb = document.getElementById('forest-special-sms-feedback');
+      if (!targetNum || !bodyText) return;
+
+      const users = readLs('forest_users_v1', []);
+      const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+      if (uIdx === -1) return;
+      const uLines = Array.isArray(users[uIdx].simLines) ? users[uIdx].simLines : [];
+      const lIdx = uLines.findIndex(l => normDigits(l.phone) === senderDigits);
+      const line = lIdx >= 0 ? uLines[lIdx] : null;
+      const isPrep = isPrepaidLine(line);
+
+      const charge = chargeFromLineOrPackage(senderDigits, { kind: 'sms', units: 1, userId: user.id });
+
+      const rules = getSpecialSmsRules();
+      const matched = rules.find(r => {
+        if (normDigits(r.number) !== targetNum) return false;
+        if (String(r.keyword || '').trim().toLowerCase() !== bodyText.toLowerCase()) return false;
+        const scope = String(r.scope || 'ALL').toUpperCase();
+        if (scope === 'ALL') return true;
+        if (scope === 'PREPAID') return isPrep;
+        if (scope === 'POSTPAID') return !isPrep;
+        if (scope === 'SPECIFIC') {
+          const allowed = String(r.specificNumbers || '').split(',').map(normDigits).filter(Boolean);
+          return allowed.includes(senderDigits);
+        }
+        return false;
+      });
+
+      const msgs = readLs('forest_messages_v1', []);
+      const sentRec = {
+        id: `sp_out_${Date.now()}`,
+        fromPhone: line?.phone || senderDigits,
+        toPhone: targetNum,
+        text: bodyText,
+        isRcs: false,
+        createdAtMs: Date.now()
+      };
+      msgs.push(sentRec);
+      replicateMessageDoc(sentRec);
+
+      if (matched && lIdx >= 0) {
+        const val = Number(matched.rewardValue || 0) || 0;
+        const bon = {
+          gb: Number(uLines[lIdx].topupBonuses?.gb || 0) || 0,
+          minutes: Number(uLines[lIdx].topupBonuses?.minutes || 0) || 0,
+          sms: Number(uLines[lIdx].topupBonuses?.sms || 0) || 0
+        };
+        if (matched.rewardType === 'GB') bon.gb += val;
+        if (matched.rewardType === 'MIN') bon.minutes += val;
+        if (matched.rewardType === 'SMS') bon.sms += val;
+        uLines[lIdx].topupBonuses = bon;
+        users[uIdx].simLines = uLines;
+        writeLs('forest_users_v1', users);
+
+        const replyRec = {
+          id: `sp_in_${Date.now() + 1}`,
+          fromPhone: 'FOREST Mobile',
+          senderName: 'FOREST Mobile',
+          toPhone: line?.phone || senderDigits,
+          text: `[SMS specjalny ${targetNum}] Dopisano bonus: ${val} ${matched.rewardType} (${matched.label || 'Reguła sieci'}).`,
+          isRcs: false,
+          isNetworkBroadcast: true,
+          createdAtMs: Date.now() + 1
+        };
+        msgs.push(replyRec);
+        replicateMessageDoc(replyRec);
+        if (fb) fb.textContent = `Wysłano SMS na ${targetNum}. Dopisano bonus: ${val} ${matched.rewardType} (rozliczenie: ${charge.sourceLabel}).`;
+      } else if (fb) {
+        fb.textContent = `Wysłano SMS na ${targetNum} (brak pasującej reguły bonusowej dla tego numeru/treści; rozliczenie: ${charge.sourceLabel}).`;
+      }
+
+      writeLs('forest_messages_v1', msgs);
+      if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(msgs);
+      if (fb) fb.classList.remove('hidden');
+      renderAccountSummaryWidget();
+      injectNetworkBroadcastThreadInDom();
+      if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
+      e.target.reset();
+    });
   }
 
   function injectClientExtensions() {
@@ -334,6 +1164,8 @@
       });
     }
 
+    injectVoiceCallsTab();
+
     const messagesTab = document.getElementById('tab-messages');
     if (messagesTab && !document.getElementById('forest-trash-panel')) {
       const replyForm = document.getElementById('thread-reply-form');
@@ -360,7 +1192,7 @@
         delBtn.addEventListener('click', () => {
           const peerEl = document.getElementById('active-thread-peer');
           const peerDisplay = peerEl?.textContent || '';
-          const peer = normDigits(peerDisplay);
+          const peer = isNetworkPeer(peerDisplay) ? NETWORK_CHANNEL_ID : normDigits(peerDisplay);
           if (!peer) return;
           headerDropdown.classList.add('hidden');
           moveThreadToTrash(peer, peerDisplay);
@@ -374,7 +1206,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 class="text-base font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px]">delete_sweep</span>Kosz konwersacji</h4>
-            <p class="text-xs text-neutral-400">Usunięte rozmowy znikają z historii i trafiają do kosza. Możesz je przywrócić lub usunąć trwale — po <span id="trash-ttl-days">${TRASH_TTL_DAYS}</span> dniach zostaną usunięte automatycznie.</p>
+            <p class="text-xs text-neutral-400">Usunięte rozmowy i komunikaty sieciowe znikają z historii i trafiają do kosza. Możesz je przywrócić lub usunąć trwale — po <span id="trash-ttl-days">${TRASH_TTL_DAYS}</span> dniach zostaną usunięte automatycznie.</p>
           </div>
           <button type="button" id="trash-empty-all-btn" class="px-3.5 py-1.5 rounded-full border border-rose-400/40 text-rose-200 text-xs font-semibold hover:bg-rose-500/20">Opróżnij kosz</button>
         </div>
@@ -396,8 +1228,8 @@
   }
 
   function syncRegionUi() {
-    const sess = (() => { try { const c = document.cookie.split('; ').find(p => p.startsWith('forest_session_v1=')); return c ? JSON.parse(decodeURIComponent(c.split('=')[1])) : null; } catch (_) { return null; } })();
-    const uid = sess?.userId || 'default';
+    const user = getSessionUser();
+    const uid = user?.id || 'default';
     const prefs = getRegionPrefs()[uid] || { mode: 'eu', country: 'Polska' };
     const euRadio = document.getElementById('region-mode-eu');
     const outRadio = document.getElementById('region-mode-outside');
@@ -466,13 +1298,16 @@
         const item = trash[idx];
         if (!item) return;
         const msgs = readLs('forest_messages_v1', []);
-        const restored = [...msgs, ...(item.messages || [])].sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+        const existingIds = new Set(msgs.map(m => String(m.id || '')));
+        const toRestore = (item.messages || []).filter(m => !m.id || !existingIds.has(String(m.id)));
+        const restored = [...msgs, ...toRestore].sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
         writeLs('forest_messages_v1', restored);
-        for (const m of (item.messages || [])) replicateMessageDoc(m);
+        for (const m of toRestore) replicateMessageDoc(m);
         trash.splice(idx, 1);
         setTrashThreads(trash);
         if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(restored);
         renderTrashPanel();
+        injectNetworkBroadcastThreadInDom();
         if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
       });
     });
@@ -515,11 +1350,13 @@
         if (paneId === 'admin-costs') renderCostsPane();
         if (paneId === 'admin-broadcast') renderBroadcastPane();
         if (paneId === 'admin-advisors') renderAdvisorsPane();
+        if (paneId === 'admin-special-sms') renderSpecialSmsRulesPane();
       });
     };
 
     addTab('admin-tab-costs-btn', 'Koszty', 'admin-costs');
     addTab('admin-tab-broadcast-btn', 'Komunikaty sieci (SMS/MMS)', 'admin-broadcast');
+    addTab('admin-tab-special-sms-btn', 'SMS specjalne', 'admin-special-sms');
     addTab('admin-tab-advisors-btn', 'Doradcy (Admin)', 'admin-advisors');
 
     const costsPane = document.createElement('div');
@@ -529,7 +1366,7 @@
       <form id="admin-costs-form" class="forest-card rounded-3xl p-6 space-y-4">
         <div>
           <h2 class="text-xl font-bold text-white">Koszty i cennik pobierania środków z konta</h2>
-          <p class="text-xs text-neutral-400 mt-1">Ustal stawki pobierane z konta numeru po wykorzystaniu pakietów, dla załączników oraz dla roamingu w UE i poza UE.</p>
+          <p class="text-xs text-neutral-400 mt-1">Ustal stawki pobierane z konta numeru po wykorzystaniu pakietów i bonusów, dla załączników oraz dla roamingu w UE i poza UE.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           <div><label class="block text-neutral-300 mb-1">SMS (zł / szt.)</label><input type="number" step="0.01" id="cost-sms" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white"></div>
@@ -552,7 +1389,7 @@
       <form id="admin-broadcast-form" class="forest-card rounded-3xl p-6 space-y-4">
         <div>
           <h2 class="text-xl font-bold text-white">Wyślij wiadomość SMS/MMS do klientów sieci</h2>
-          <p class="text-xs text-neutral-400 mt-1">Wiadomość zostanie wysłana jako nadawca <strong class="text-white">FOREST Mobile</strong> do wszystkich klientów, wybranego numeru lub zaznaczonych abonentów.</p>
+          <p class="text-xs text-neutral-400 mt-1">Wiadomość zostanie wysłana jako nadawca <strong class="text-white">FOREST Mobile</strong> do wszystkich klientów lub zaznaczonych abonentów.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <select id="broadcast-target" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
@@ -580,6 +1417,42 @@
       </form>
     `;
     adminContent.appendChild(broadcastPane);
+
+    const specialSmsPane = document.createElement('div');
+    specialSmsPane.id = 'admin-special-sms';
+    specialSmsPane.className = 'admin-pane hidden space-y-6';
+    specialSmsPane.innerHTML = `
+      <form id="admin-special-sms-form" class="forest-card rounded-3xl p-6 space-y-4">
+        <div>
+          <h2 class="text-xl font-bold text-white">Reguły SMS specjalnych i kodów bonusowych</h2>
+          <p class="text-xs text-neutral-400 mt-1">Zarządzaj numerami specjalnymi i treściami. Klient wpisuje numer i treść samodzielnie (bez gotowych przycisków).</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <input type="text" id="rule-number" required placeholder="Numer (np. 8010)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white font-mono">
+          <input type="text" id="rule-keyword" required placeholder="Treść SMS (np. BONUS)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <select id="rule-scope" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+            <option value="ALL">ALL (wszyscy)</option>
+            <option value="PREPAID">PREPAID (na kartę)</option>
+            <option value="POSTPAID">POSTPAID (abonament)</option>
+            <option value="SPECIFIC">SPECIFIC (konkretne numery)</option>
+          </select>
+          <select id="rule-reward-type" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+            <option value="GB">Bonus GB</option>
+            <option value="MIN">Bonus minuty</option>
+            <option value="SMS">Bonus SMS/MMS</option>
+          </select>
+          <input type="number" step="any" min="0.1" id="rule-reward-val" required placeholder="Wartość (np. 10)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <input type="text" id="rule-specific-numbers" placeholder="Konkretne numery (dla SPECIFIC, po przecinku)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="text" id="rule-label" placeholder="Opis reguły (opcjonalnie)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+        </div>
+        <button type="submit" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Zapisz regułę SMS specjalnego</button>
+        <div id="admin-special-sms-feedback" class="hidden text-xs text-emerald-300"></div>
+      </form>
+      <div id="admin-special-sms-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+    `;
+    adminContent.appendChild(specialSmsPane);
 
     const advisorsPane = document.createElement('div');
     advisorsPane.id = 'admin-advisors';
@@ -673,10 +1546,31 @@
       }
       writeLs('forest_messages_v1', msgs);
       if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(msgs);
+      injectNetworkBroadcastThreadInDom();
       const fb = document.getElementById('admin-broadcast-feedback');
       if (fb) { fb.textContent = `Wysłano komunikat ${bType} jako FOREST Mobile do ${count} numerów.`; fb.classList.remove('hidden'); }
       (e.target).reset();
       document.getElementById('broadcast-subscribers-box')?.classList.add('hidden');
+    });
+
+    document.getElementById('admin-special-sms-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const number = normDigits(document.getElementById('rule-number')?.value || '');
+      const keyword = (document.getElementById('rule-keyword')?.value || '').trim();
+      const scope = document.getElementById('rule-scope')?.value || 'ALL';
+      const rewardType = document.getElementById('rule-reward-type')?.value || 'GB';
+      const rewardValue = Number(document.getElementById('rule-reward-val')?.value || 0);
+      const specificNumbers = (document.getElementById('rule-specific-numbers')?.value || '').trim();
+      const label = (document.getElementById('rule-label')?.value || '').trim();
+      if (!number || !keyword || !rewardValue) return;
+
+      const rules = getSpecialSmsRules();
+      rules.unshift({ id: `rule_${Date.now()}`, number, keyword, scope, rewardType, rewardValue, specificNumbers, label });
+      setSpecialSmsRules(rules);
+      renderSpecialSmsRulesPane();
+      e.target.reset();
+      const fb = document.getElementById('admin-special-sms-feedback');
+      if (fb) { fb.textContent = `Zapisano regułę SMS specjalnego ${number} (${keyword}, ${scope}).`; fb.classList.remove('hidden'); }
     });
 
     document.getElementById('admin-advisor-form')?.addEventListener('submit', (e) => {
@@ -695,6 +1589,35 @@
       (e.target).reset();
       const fb = document.getElementById('admin-advisor-feedback');
       if (fb) { fb.textContent = `Dodano konto doradcy ${name} (${login}) z uprawnieniami administratora.`; fb.classList.remove('hidden'); }
+    });
+  }
+
+  function renderSpecialSmsRulesPane() {
+    const el = document.getElementById('admin-special-sms-list');
+    if (!el) return;
+    const rules = getSpecialSmsRules();
+    if (!rules.length) {
+      el.innerHTML = '<div class="p-4 rounded-2xl bg-black border border-white/10 text-neutral-400 col-span-full">Brak reguł SMS specjalnych.</div>';
+      return;
+    }
+    el.innerHTML = rules.map((r, idx) => `
+      <div class="p-4 rounded-2xl bg-black border border-white/15 space-y-1.5">
+        <div class="flex justify-between gap-2">
+          <span class="font-mono font-bold text-emerald-300">${esc(r.number)} · ${esc(r.keyword)}</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-white/10 font-bold">${esc(r.scope)}</span>
+        </div>
+        <div class="text-white font-semibold">Bonus: ${esc(r.rewardValue)} ${esc(r.rewardType)} ${r.label ? `— ${esc(r.label)}` : ''}</div>
+        ${r.scope === 'SPECIFIC' ? `<div class="text-neutral-400">Numery: ${esc(r.specificNumbers || '—')}</div>` : ''}
+        <button type="button" data-del-rule="${idx}" class="mt-1 px-3 py-1 rounded-lg border border-rose-400/40 text-rose-200">Usuń</button>
+      </div>
+    `).join('');
+    el.querySelectorAll('[data-del-rule]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rules = getSpecialSmsRules();
+        rules.splice(Number(btn.dataset.delRule), 1);
+        setSpecialSmsRules(rules);
+        renderSpecialSmsRulesPane();
+      });
     });
   }
 
@@ -796,12 +1719,12 @@
       const sizeMb = Math.max(0.1, Math.round((f.size / (1024 * 1024)) * 10) / 10);
       const peerDisplay = document.getElementById('active-thread-peer')?.textContent || 'Odbiorca';
       const peer = normDigits(peerDisplay);
-      const users = readLs('forest_users_v1', []);
-      const firstLine = users.find(u => u && u.role !== 'ADMIN')?.simLines?.[0];
+      const user = getSessionUser();
+      const firstLine = getUserLines(user)[0];
       const senderDigits = normDigits(firstLine?.phone || '');
-      const charge = chargeFromLineOrPackage(senderDigits, { kind: 'attachment', sizeMb, isMms: true });
+      const charge = chargeFromLineOrPackage(senderDigits, { kind: 'attachment', sizeMb, isMms: true, userId: user?.id || null });
 
-      const attachNote = `[Załącznik: ${f.name}, ${sizeMb} MB · rozliczenie: ${charge.source}${charge.charged > 0 ? `, pobrano ${fmtZl(charge.charged)}` : ''}]`;
+      const attachNote = `[Załącznik: ${f.name}, ${sizeMb} MB · rozliczenie: ${charge.sourceLabel}]`;
       const finalText = textVal ? `${textVal}\n${attachNote}` : attachNote;
 
       const record = {
@@ -825,6 +1748,7 @@
       replyInput.value = '';
       fileInput.value = '';
       if (nameSpan) { nameSpan.textContent = 'Plik'; nameSpan.classList.add('hidden'); }
+      renderAccountSummaryWidget();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
     }, true);
   }
@@ -832,42 +1756,107 @@
   window.ForestMobileExtensions = {
     getCosts, setCosts, getRegionPrefs, setRegionPrefs,
     getTrashThreads, purgeExpiredTrash, chargeFromLineOrPackage,
-    getAdvisors, syncAdvisorsToUsers, moveThreadToTrash,
-    replicateConfigDoc, replicateMessageDoc
+    computeAccountSummary, getAdvisors, syncAdvisorsToUsers,
+    moveThreadToTrash, replicateConfigDoc, replicateMessageDoc,
+    getSpecialSmsRules, setSpecialSmsRules, getCallLogs,
+    formatCallSourceLabel,
+    hydrateFromFirestore
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function installExtensionsMessagesHook() {
+    const baseRender = window.renderMessagesTab;
+    if (baseRender && baseRender.__forestExtWrapped) return;
+    const wrapped = function () {
+      const trash = getTrashThreads();
+      const trashedIds = getTrashedMessageIdsSet();
+      if (trashedIds.size || trash.some(t => t.isNetwork || t.peerDigits === NETWORK_CHANNEL_ID)) {
+        const msgs = readLs('forest_messages_v1', []);
+        const filtered = msgs.filter(m => !isMsgInTrash(m, trash));
+        if (filtered.length !== msgs.length) {
+          writeLs('forest_messages_v1', filtered);
+          if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(filtered);
+        }
+      }
+      if (typeof baseRender === 'function') baseRender();
+      injectNetworkBroadcastThreadInDom();
+      removeTrashedThreadNodesFromDom();
+      renderTrashPanel();
+      renderSpecialSmsClientBox();
+    };
+    wrapped.__forestExtWrapped = true;
+    window.renderMessagesTab = wrapped;
+  }
+
+  const boot = () => {
+    hydrateFromFirestore();
     purgeExpiredTrash();
     syncAdvisorsToUsers();
     injectClientExtensions();
     injectAdminExtensions();
     hookAttachments();
+    installExtensionsMessagesHook();
+    renderAccountSummaryWidget();
+    renderVoiceCallsPanel();
+    renderSpecialSmsClientBox();
     renderTrashPanel();
-  });
+    injectNetworkBroadcastThreadInDom();
+    removeTrashedThreadNodesFromDom();
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setInterval(() => {
+    installExtensionsMessagesHook();
+    renderAccountSummaryWidget();
+    injectNetworkBroadcastThreadInDom();
+    removeTrashedThreadNodesFromDom();
+  }, 2500);
 })();
 
-
-(function(){
+(function () {
   const CARRIERS_KEY = 'forest_carriers_v1';
-  const SPECIAL_KEY = 'forest_special_codes_v1';
-  const DEFAULT_CARRIERS = [
-    { id: 'inpost', name: 'InPost Paczkomaty 24/7', price: 0, eta: '1-2 dni robocze', active: true },
-    { id: 'dpd', name: 'DPD Kurier', price: 12.99, eta: '1-2 dni robocze', active: true },
-    { id: 'dhl', name: 'DHL Express', price: 16.99, eta: '1 dzień roboczy', active: true }
-  ];
-  const DEFAULT_SPECIAL = [
-    { number: '8010', keyword: 'FOREST10', rewardType: 'GB', rewardValue: 10, minTopup: 0, label: '10 GB darmowego internetu' },
-    { number: '8020', keyword: 'SMS500', rewardType: 'SMS', rewardValue: 500, minTopup: 20, label: '500 SMS po doładowaniu min. 20 zł' },
-    { number: '8030', keyword: 'MMS100', rewardType: 'MMS', rewardValue: 100, minTopup: 30, label: '100 MMS po doładowaniu min. 30 zł' },
-    { number: '8040', keyword: 'MIN300', rewardType: 'MIN', rewardValue: 300, minTopup: 25, label: '300 bonusowych minut po doładowaniu min. 25 zł' }
-  ];
+  const DEFAULT_CARRIERS = [];
+  const FB_CARRIERS_DOC = 'https://firestore.googleapis.com/v1/projects/plan-lekcji-67743/databases/(default)/documents/forest_config/carriers';
 
-  function loadJson(key, fallback){
-    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) && v.length ? v : fallback; }
+  function loadJson(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : fallback; }
     catch (_) { return fallback; }
   }
-  function saveJson(key, val){
+  function saveJson(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+    if (key === CARRIERS_KEY && Array.isArray(val) && window.ForestMobileExtensions?.replicateConfigDoc) {
+      window.ForestMobileExtensions.replicateConfigDoc('carriers', { items: val });
+    }
+  }
+
+  function decodeFsVal(v) {
+    if (!v || typeof v !== 'object') return null;
+    if ('stringValue' in v) return String(v.stringValue);
+    if ('booleanValue' in v) return Boolean(v.booleanValue);
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('arrayValue' in v) return (v.arrayValue?.values || []).map(decodeFsVal);
+    if ('mapValue' in v) {
+      const o = {};
+      for (const [k, fv] of Object.entries(v.mapValue?.fields || {})) o[k] = decodeFsVal(fv);
+      return o;
+    }
+    return null;
+  }
+
+  async function syncCarriersFromFirestore() {
+    try {
+      const res = await fetch(FB_CARRIERS_DOC);
+      if (!res.ok) return;
+      const doc = await res.json();
+      const items = decodeFsVal(doc?.fields?.items);
+      if (Array.isArray(items)) {
+        try { localStorage.setItem(CARRIERS_KEY, JSON.stringify(items)); } catch (_) {}
+        if (typeof window.__forestRenderCarriersFromFirestore === 'function') {
+          window.__forestRenderCarriersFromFirestore();
+        }
+      }
+    } catch (_) {}
   }
 
   let deferredInstallPrompt = null;
@@ -877,7 +1866,7 @@
     renderInstallButton();
   });
 
-  function renderInstallButton(){
+  function renderInstallButton() {
     if (document.getElementById('forest-pwa-install-btn')) return;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -897,8 +1886,8 @@
     document.body.appendChild(btn);
   }
 
-  function injectCarriersAdminTab(){
-    const adminTabs = document.querySelector('#panel-administratora .flex.flex-wrap.gap-2.p-1\.5');
+  function injectCarriersAdminTab() {
+    const adminTabs = document.querySelector('#panel-administratora .flex.flex-wrap.gap-2.p-1\\.5');
     const adminContent = document.getElementById('admin-full-content');
     if (!adminTabs || !adminContent || document.getElementById('admin-tab-carriers-btn')) return;
 
@@ -927,6 +1916,7 @@
     adminContent.appendChild(pane);
 
     const renderCarriers = () => {
+      window.__forestRenderCarriersFromFirestore = renderCarriers;
       const list = loadJson(CARRIERS_KEY, DEFAULT_CARRIERS);
       const el = document.getElementById('admin-carriers-list');
       if (!el) return;
@@ -973,65 +1963,54 @@
     });
   }
 
-  function injectCourierSelectInCart(){
-    const cartModal = document.querySelector('#cart-modal, [id*="koszyk"], [id*="cart"]');
-    if (!cartModal || document.getElementById('forest-courier-select')) return;
-    const carriers = loadJson(CARRIERS_KEY, DEFAULT_CARRIERS);
-    const wrap = document.createElement('div');
-    wrap.id = 'forest-courier-wrap';
-    wrap.className = 'my-3 p-3 rounded-2xl bg-black/70 border border-white/15 text-xs space-y-1.5';
-    wrap.innerHTML = `
-      <label for="forest-courier-select" class="block font-semibold text-white">Kurier dla fizycznej karty SIM</label>
-      <select id="forest-courier-select" class="w-full px-3 py-2 rounded-xl bg-black border border-white/15 text-white">
-        ${carriers.map(c => `<option value="${c.id}" data-price="${c.price}">${c.name} (${Number(c.price||0).toFixed(2)} zł, ${c.eta})</option>`).join('')}
-      </select>
-    `;
-    cartModal.appendChild(wrap);
-  }
+  function injectCourierSelectInCart() {
+    const cartModal = document.getElementById('cart-modal');
+    if (!cartModal) return;
 
-  function injectSpecialNumbersBox(){
-    const target = document.getElementById('tab-messages') || document.getElementById('panel-klienta');
-    if (!target || document.getElementById('forest-special-codes-box')) return;
-    const codes = loadJson(SPECIAL_KEY, DEFAULT_SPECIAL);
-    const box = document.createElement('div');
-    box.id = 'forest-special-codes-box';
-    box.className = 'forest-card rounded-3xl p-5 sm:p-6 space-y-3 mt-4';
-    box.innerHTML = `
-      <h4 class="text-base font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px]">confirmation_number</span>Numery specjalne i kody bonusowe</h4>
-      <p class="text-xs text-neutral-400">Wyślij SMS pod numer specjalny o podanej treści. Część bonusów wymaga wcześniejszego lub jednoczesnego doładowania konta.</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-        ${codes.map(c => `
-          <div class="p-3 rounded-2xl bg-black border border-white/15 flex items-center justify-between gap-2">
-            <div>
-              <div class="font-bold text-emerald-300">${c.number} • treść: ${c.keyword}</div>
-              <div class="text-neutral-300">${c.label}</div>
-            </div>
-            <button type="button" data-special-send="${c.number}|${c.keyword}" class="px-3 py-1.5 rounded-full bg-white text-black font-semibold shrink-0">Wyślij</button>
-          </div>
-        `).join('')}
-      </div>
-      <div id="forest-special-feedback" class="hidden text-xs text-emerald-300"></div>
-    `;
-    target.appendChild(box);
-    box.querySelectorAll('[data-special-send]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const [num, kw] = btn.dataset.specialSend.split('|');
-        const rule = codes.find(x => x.number === num && x.keyword === kw);
-        const fb = document.getElementById('forest-special-feedback');
-        if (!fb || !rule) return;
-        const topup = Number(localStorage.getItem('forest_last_topup_v1') || 0);
-        if (rule.minTopup > 0 && topup < rule.minTopup) {
-          fb.className = 'text-xs text-amber-300';
-          fb.textContent = `SMS ${kw} na ${num}: wymagane doładowanie min. ${rule.minTopup} zł (ostatnie doładowanie: ${topup} zł).`;
-          return;
-        }
-        fb.className = 'text-xs text-emerald-300';
-        fb.textContent = `Aktywowano bonus z numeru ${num} (${kw}): ${rule.label}!`;
-      });
+    document.querySelectorAll('#forest-courier-wrap').forEach((el) => {
+      if (!cartModal.contains(el)) el.remove();
     });
+
+    const carriers = loadJson(CARRIERS_KEY, DEFAULT_CARRIERS);
+    const optionsHtml = carriers
+      .map(c => `<option value="${c.id}" data-price="${Number(c.price || 0)}">${c.name} (${Number(c.price || 0).toFixed(2)} zł, ${c.eta})</option>`)
+      .join('');
+
+    let wrap = document.getElementById('forest-courier-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'forest-courier-wrap';
+      wrap.className = 'my-3 p-3 rounded-2xl bg-black/70 border border-white/15 text-xs space-y-1.5';
+      wrap.innerHTML = `
+        <label for="forest-courier-select" class="block font-semibold text-white">Kurier dla fizycznej karty SIM</label>
+        <select id="forest-courier-select" class="w-full px-3 py-2 rounded-xl bg-black border border-white/15 text-white"></select>
+      `;
+
+      const anchor =
+        cartModal.querySelector('#sim-shipping-fields') ||
+        cartModal.querySelector('#cart-summary-box') ||
+        cartModal.querySelector('#cart-checkout-form');
+
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(wrap, anchor.nextSibling);
+      } else {
+        const box = cartModal.querySelector(':scope > div') || cartModal;
+        box.appendChild(wrap);
+      }
+    }
+
+    const selectEl = wrap.querySelector('#forest-courier-select');
+    if (selectEl) {
+      const prevVal = selectEl.value;
+      selectEl.innerHTML = optionsHtml;
+      if (prevVal && Array.from(selectEl.options).some(o => o.value === prevVal)) {
+        selectEl.value = prevVal;
+      }
+    }
   }
 
-  function injectSummaryIcons(){
+
+  function injectSummaryIcons() {
     const summary = document.querySelector('#panel-klienta [id*="podsum"], #panel-klienta .summary, #panel-klienta .space-y-2');
     if (!summary) return;
     const iconMap = [
@@ -1052,26 +2031,32 @@
     });
   }
 
-  const origRenderMessages = window.renderMessagesTab;
-  window.renderMessagesTab = function(){
-    if (typeof origRenderMessages === 'function') origRenderMessages();
-    const trash = loadJson('forest_message_trash_v1', []);
-    const trashedPeers = new Set(trash.map(t => String(t.peerDigits || '').replace(/\D+/g, '')));
-    if (!trashedPeers.size) return;
-    document.querySelectorAll('#messages-threads-list [data-peer], .message-thread-item').forEach(el => {
-      const p = String(el.dataset.peer || el.textContent || '').replace(/\D+/g, '');
-      if (Array.from(trashedPeers).some(tp => tp && p.includes(tp))) {
-        el.remove();
-      }
-    });
-  };
+  function installCarriersTrashFilter() {
+    const baseRender = window.renderMessagesTab;
+    if (baseRender && baseRender.__forestCarriersWrapped) return;
+    const wrapped = function () {
+      if (typeof baseRender === 'function') baseRender();
+      const trash = loadJson('forest_trash_threads_v1', loadJson('forest_message_trash_v1', []));
+      const trashedPeers = new Set(trash.map(t => String(t.peerDigits || '').replace(/\D+/g, '')).filter(Boolean));
+      if (!trashedPeers.size) return;
+      document.querySelectorAll('#messages-threads-list [data-peer], #threads-list [data-thread-peer], .message-thread-item').forEach(el => {
+        const p = String(el.dataset.peer || el.dataset.threadPeer || el.textContent || '').replace(/\D+/g, '');
+        if (Array.from(trashedPeers).some(tp => tp && p.includes(tp))) {
+          el.remove();
+        }
+      });
+    };
+    wrapped.__forestCarriersWrapped = true;
+    window.renderMessagesTab = wrapped;
+  }
 
   const boot = () => {
+    syncCarriersFromFirestore();
     renderInstallButton();
     injectCarriersAdminTab();
     injectCourierSelectInCart();
-    injectSpecialNumbersBox();
     injectSummaryIcons();
+    installCarriersTrashFilter();
     if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
   };
 

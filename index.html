@@ -2413,7 +2413,7 @@
                     <div class="p-3.5 rounded-2xl bg-black/80 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div class="space-y-0.5">
                             <div class="font-bold text-white">${escapeHtml(line.phone)} <span class="font-normal text-neutral-400">· ${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.cardType || 'eSIM')})</span></div>
-                            <div class="text-neutral-400">Pakiet: ${escapeHtml(pricing.packageInfo.data)} · ${escapeHtml(pricing.packageInfo.minutes)} · ${escapeHtml(pricing.packageInfo.sms)} · Roaming: ${escapeHtml(pricing.packageInfo.roam)} · Stan konta: <strong class="text-white font-mono">${escapeHtml(formatZl(line.balance ?? 0))}</strong></div>
+                            <div class="text-neutral-400">Pakiet: ${escapeHtml(pricing.packageInfo.data)} · ${escapeHtml(pricing.packageInfo.minutes)} · ${escapeHtml(pricing.packageInfo.sms)} · Roaming: ${escapeHtml(pricing.packageInfo.roam)}</div>
                         </div>
                         <div class="flex flex-wrap gap-1.5 sm:justify-end">${promoBadges}</div>
                     </div>
@@ -2585,7 +2585,7 @@
                     return `
                         <details class="service-accordion forest-card rounded-2xl overflow-hidden" ${idx === 0 ? 'open' : ''}>
                             <summary class="px-6 py-5 flex items-center justify-between gap-4">
-                                <div class="flex items-center gap-3"><span class="material-symbols-rounded text-white text-[22px]">sim_card</span><div><div class="font-bold text-sm sm:text-base text-white">${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.phone)})</div><div class="text-xs text-neutral-400">${escapeHtml(line.cardType || user.cardType || 'eSIM')} · Stan konta: <strong class="text-white font-mono">${escapeHtml(formatZl(line.balance ?? 0))}</strong></div></div></div>
+                                <div class="flex items-center gap-3"><span class="material-symbols-rounded text-white text-[22px]">sim_card</span><div><div class="font-bold text-sm sm:text-base text-white">${escapeHtml(pricing.offerLabel)} (${escapeHtml(line.phone)})</div><div class="text-xs text-neutral-400">${escapeHtml(line.cardType || user.cardType || 'eSIM')}</div></div></div>
                                 <div class="flex items-center gap-3"><span class="px-3 py-1 rounded-full bg-white/10 text-xs font-bold text-white">${escapeHtml(costText)}</span><span class="material-symbols-rounded service-chevron text-neutral-300 transition-transform duration-200">expand_more</span></div>
                             </summary>
                             <div class="px-6 pb-6 pt-4 border-t border-white/10 space-y-4">
@@ -2626,6 +2626,37 @@
                     `).join('')}</div>`
                     : '<div class="p-4 rounded-2xl bg-black/60 border border-white/10 text-xs text-neutral-400">Brak aktywnych dodatkowych promocji USSD/MMI. Aktywuj je w zakładce USSD.</div>';
 
+                
+                function buildAccountBalanceSectionHtml(lines) {
+                    const prepaidLines = lines.filter(l => isPrepaidTariffName(l.tariffName, l.mode));
+                    const totalBalance = prepaidLines.reduce((acc, l) => acc + Number(l.balance ?? 0), 0);
+                    const rowsHtml = prepaidLines.length
+                        ? prepaidLines.map(l => `
+                            <div class="p-4 rounded-2xl bg-black/80 border border-white/15 flex items-center justify-between gap-3 text-xs">
+                                <div>
+                                    <div class="font-bold text-white text-sm">${escapeHtml(l.phone)}</div>
+                                    <div class="text-neutral-400">${escapeHtml(l.tariffName || 'Na kartę')} · ${escapeHtml(l.cardType || 'eSIM')}</div>
+                                </div>
+                                <div class="text-base font-extrabold font-mono text-white">${escapeHtml(formatZl(l.balance ?? 0))}</div>
+                            </div>
+                        `).join('')
+                        : '<div class="p-4 rounded-2xl bg-black/60 border border-white/10 text-xs text-neutral-400">Brak numerów na kartę na koncie.</div>';
+                    return `
+                        <div class="forest-card rounded-3xl p-6 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Stan konta</div>
+                                    <h3 class="text-lg font-bold text-white">Saldo numerów na kartę</h3>
+                                    <p class="text-xs text-neutral-400">Stan konta jest prezentowany wyłącznie w zakładce Usługi.</p>
+                                </div>
+                                <span class="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold font-mono">Łącznie: ${escapeHtml(formatZl(totalBalance))}</span>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${rowsHtml}</div>
+                        </div>
+                    `;
+                }
+
+                const balanceSectionHtml = buildAccountBalanceSectionHtml(lines);
                 const ussdSectionHtml = `
                     <div class="forest-card rounded-3xl p-6 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2638,7 +2669,7 @@
                         ${promoCardsHtml}
                     </div>
                 `;
-                srvList.innerHTML = `${summaryHtml}<div class="space-y-4">${linesHtml}</div>${ussdSectionHtml}`;
+                srvList.innerHTML = `${summaryHtml}${balanceSectionHtml}<div class="space-y-4">${linesHtml}</div>${ussdSectionHtml}`;
 
                 srvList.querySelectorAll('[data-toggle-puk]').forEach(btn => btn.addEventListener('click', () => {
                     const d = btn.dataset.togglePuk || '';

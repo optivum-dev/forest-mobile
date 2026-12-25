@@ -168,6 +168,15 @@
     } catch (_) {}
   }
 
+  async function deleteFirestoreUserDoc(userId) {
+    if (!userId) return;
+    try {
+      await fetch(`${FB_FIRESTORE_BASE}/forest_users/${encodeURIComponent(String(userId))}`, {
+        method: 'DELETE'
+      });
+    } catch (_) {}
+  }
+
   function fromFsValue(v) {
     if (!v || typeof v !== 'object') return null;
     if ('nullValue' in v) return null;
@@ -2515,6 +2524,7 @@
         if (removed) {
           const users = readLs('forest_users_v1', []).filter(u => String(u.id) !== String(removed.id));
           writeLs('forest_users_v1', users);
+          deleteFirestoreUserDoc(removed.id);
         }
         renderAdvisorsPane();
       });
@@ -2580,16 +2590,6 @@
       syncAccordionLineUsageInDom();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
     }, true);
-  }
-
-  
-  async function deleteFirestoreUserDoc(userId) {
-    if (!userId) return;
-    try {
-      await fetch(`${FB_FIRESTORE_BASE}/forest_users/${encodeURIComponent(String(userId))}`, {
-        method: 'DELETE'
-      });
-    } catch (_) {}
   }
 
   window.ForestMobileExtensions = {

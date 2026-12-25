@@ -2925,7 +2925,22 @@ Status: ${inv.status}
                 document.getElementById('admin-client-feedback')?.classList.add('hidden');
                 document.getElementById('admin-client-form-title').textContent = `Modyfikacja klienta: ${c.name}`;
             }));
-            list.querySelectorAll('[data-client-del]').forEach(btn => btn.addEventListener('click', async () => { setUsers(getUsers().filter(u => String(u.id) !== String(btn.dataset.clientDel))); renderAdminClientsList(); }));
+            list.querySelectorAll('[data-client-del]').forEach(btn => btn.addEventListener('click', async () => {
+                const clientId = String(btn.dataset.clientDel || '').trim();
+                if (!clientId) return;
+                const targetClient = getUsers().find(u => String(u.id) === clientId);
+                const label = targetClient ? `${targetClient.name} (${targetClient.phone || clientId})` : clientId;
+                if (!confirm(`Czy na pewno chcesz trwale usunąć konto abonenta: ${label}?`)) return;
+                try {
+                    await deleteDoc(doc(db, 'forest_users', clientId));
+                } catch (err) {
+                    console.error('Błąd usuwania klienta z Firestore:', err);
+                }
+                setUsers(getUsers().filter(u => String(u.id) !== clientId));
+                renderAdminClientsList();
+                renderAdminInvoicesEditor();
+                renderPortal();
+            }));
         }
 
         document.getElementById('admin-client-form')?.addEventListener('submit', async (e) => {

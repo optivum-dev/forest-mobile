@@ -3232,11 +3232,11 @@ function buildServicesSummaryHtml(lines, promos) {
                     const line = lines[lIdx];
                     if (!isPrepaidTariffName(line.tariffName, line.mode) && normalizeAudience(voucher.audience) === 'prepaid') continue;
                     line.balance = normalizeBalance(normalizeBalance(line.balance || 0) + normalizeBalance(voucher.amount || 0));
-                    line.topupBonuses = {
-                        gb: Number(line.topupBonuses?.gb || 0) + Number(voucher.bonusGb || 0),
-                        minutes: Number(line.topupBonuses?.minutes || 0) + Number(voucher.bonusMinutes || 0),
-                        sms: Number(line.topupBonuses?.sms || 0) + Number(voucher.bonusSms || 0),
-                        roamGb: Number(line.topupBonuses?.roamGb || 0) + Number(voucher.bonusRoamGb || 0)
+                    line.topupPackages = {
+                        gb: Math.round((Number(line.topupPackages?.gb || 0) + Number(voucher.bonusGb || 0)) * 100) / 100,
+                        minutes: Math.round((Number(line.topupPackages?.minutes || 0) + Number(voucher.bonusMinutes || 0)) * 100) / 100,
+                        sms: Math.round((Number(line.topupPackages?.sms || 0) + Number(voucher.bonusSms || 0)) * 100) / 100,
+                        roamGb: Math.round((Number(line.topupPackages?.roamGb || 0) + Number(voucher.bonusRoamGb || 0)) * 100) / 100
                     };
                     lines[lIdx] = line;
                     appliedCount += 1;

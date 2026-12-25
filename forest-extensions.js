@@ -635,6 +635,7 @@
     for (const line of lines) {
       totalBalance = toMoney(totalBalance + toMoney(line.balance || 0));
       const bon = line.topupBonuses || {};
+      const pkgTopup = line.topupPackages || {};
       bonusGb += Number(bon.gb || 0) || 0;
       bonusMinutes += Number(bon.minutes || 0) || 0;
       bonusSms += Number(bon.sms || 0) || 0;
@@ -1068,6 +1069,7 @@
       const plan = findPlanForLine(line, offers);
       const allow = plan?.allowances || {};
       const bon = line.topupBonuses || {};
+      const pkgTopup = line.topupPackages || {};
       const dis = line.disabledUnlimited || {};
 
       const baseGb = allow.internet?.unit === 'MB' ? (Number(allow.internet?.value || 0) / 1024) : Number(allow.internet?.value || 0);

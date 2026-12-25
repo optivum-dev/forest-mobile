@@ -2582,7 +2582,18 @@
     }, true);
   }
 
+  
+  async function deleteFirestoreUserDoc(userId) {
+    if (!userId) return;
+    try {
+      await fetch(`${FB_FIRESTORE_BASE}/forest_users/${encodeURIComponent(String(userId))}`, {
+        method: 'DELETE'
+      });
+    } catch (_) {}
+  }
+
   window.ForestMobileExtensions = {
+    deleteFirestoreUserDoc,
     getCosts, setCosts, getRegionPrefs, setRegionPrefs,
     getTrashThreads, purgeExpiredTrash, chargeFromLineOrPackage,
     computeAccountSummary, getAdvisors, syncAdvisorsToUsers,

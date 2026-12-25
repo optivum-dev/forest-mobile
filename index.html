@@ -3283,7 +3283,7 @@ function buildServicesSummaryHtml(lines, promos) {
                     };
                 }
                 lines[lIdx] = line;
-                promos.push({ code: promo.code, label: promo.label, benefitType: promo.benefitType, benefitValue: promo.benefitValue, phone: line.phone, activatedAt: Date.now() });
+                promos.push({ code: promo.code, label: promo.label, benefitType: promo.benefitType, benefitValue: promo.benefitValue, phone: line.phone, addedToLineBonus: true, activatedAt: Date.now() });
                 appliedCount += 1;
             }
             if (!appliedCount) { if (fb) { fb.textContent = priceVal > 0 ? `Za mało środków na koncie (wymagane ${formatZl(priceVal)} na numerze na kartę).` : 'Nie udało się aktywować promocji dla zaznaczonych numerów.'; fb.classList.remove('hidden'); } return; }

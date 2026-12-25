@@ -7,6 +7,7 @@
   const CALLS_KEY = 'forest_call_logs_v1';
   const SPECIAL_RULES_KEY = 'forest_special_sms_rules_v1';
   const PROMOS_KEY = 'forest_ussd_promotions_v1';
+  const TIMED_PROMOS_KEY = 'forest_timed_promotions_v1';
   const NETWORK_CHANNEL_ID = 'FOREST_MOBILE_NET';
   const NETWORK_CHANNEL_LABEL = 'FOREST Mobile (Komunikaty sieci)';
   const TRASH_TTL_DAYS = 30;
@@ -86,6 +87,10 @@
     const t = String(line?.tariffName || '').toLowerCase();
     const m = String(line?.mode || '').toLowerCase();
     return m === 'prepaid' || t.includes('na kart') || t.includes('start') || t.includes('max');
+  }
+
+  function getLineTypeLabel(line) {
+    return isPrepaidLine(line) ? 'Na kartę' : 'Na abonament';
   }
 
   function toFsValue(val) {
@@ -226,7 +231,7 @@
     if (__forestHydrating) return;
     __forestHydrating = true;
     try {
-      const [costsDoc, regionDoc, trashDoc, advisorsDoc, rulesDoc, carriersDoc, promosDoc, msgsList] = await Promise.all([
+      const [costsDoc, regionDoc, trashDoc, advisorsDoc, rulesDoc, carriersDoc, promosDoc, timedPromosDoc, msgsList] = await Promise.all([
         fetchFsDoc('forest_config/costs'),
         fetchFsDoc('forest_config/region_prefs'),
         fetchFsDoc('forest_config/trash'),
@@ -234,6 +239,7 @@
         fetchFsDoc('forest_config/special_sms_rules'),
         fetchFsDoc('forest_config/carriers'),
         fetchFsDoc('forest_config/ussd_promotions'),
+        fetchFsDoc('forest_config/timed_promotions'),
         fetchFsCollection('forest_messages')
       ]);
 
@@ -262,6 +268,9 @@
         writeLs(PROMOS_KEY, promosDoc.byUser);
         syncPromotionsToUsers(promosDoc.byUser);
       }
+      if (timedPromosDoc && Array.isArray(timedPromosDoc.items)) {
+        writeLs(TIMED_PROMOS_KEY, timedPromosDoc.items);
+      }
       if (Array.isArray(msgsList)) {
         const sorted = msgsList.sort((a, b) => Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0));
         writeLs('forest_messages_v1', sorted);
@@ -270,15 +279,17 @@
         }
       }
 
+      purgeExpiredTimedPromotions();
       cleanupDuplicateSummariesInDom();
       renderAccountSummaryWidget();
-    syncAccordionLineUsageInDom();
+      syncAccordionLineUsageInDom();
       renderPromotionsTabPanel();
       renderVoiceCallsPanel();
       renderSpecialSmsRulesPane();
       renderSpecialSmsClientBox();
       renderCostsPane();
       renderBroadcastPane();
+      renderTimedPromosPane();
       renderAdvisorsPane();
       renderTrashPanel();
       injectNetworkBroadcastThreadInDom();
@@ -341,6 +352,110 @@
     const arr = Array.isArray(rules) ? rules : [];
     writeLs(SPECIAL_RULES_KEY, arr);
     replicateConfigDoc('special_sms_rules', { items: arr });
+  }
+
+  function getTimedPromotions() {
+    const raw = readLs(TIMED_PROMOS_KEY, []);
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  function setTimedPromotions(items) {
+    const arr = Array.isArray(items) ? items : [];
+    writeLs(TIMED_PROMOS_KEY, arr);
+    replicateConfigDoc('timed_promotions', { items: arr });
+  }
+
+  function parsePromoEndsAtMs(promo) {
+    if (!promo) return 0;
+    if (Number(promo.endsAtMs || 0) > 0) return Number(promo.endsAtMs);
+    const raw = promo.endsAt || promo.expiresAt || '';
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function isTimedPromoActive(promo, nowMs = Date.now()) {
+    if (!promo || promo.active === false) return false;
+    const endsAtMs = parsePromoEndsAtMs(promo);
+    if (!endsAtMs) return true;
+    return endsAtMs > nowMs;
+  }
+
+  function formatRemainingDuration(endsAtMs, nowMs = Date.now()) {
+    const diff = Math.max(0, endsAtMs - nowMs);
+    const totalMin = Math.floor(diff / 60000);
+    const days = Math.floor(totalMin / (60 * 24));
+    const hours = Math.floor((totalMin % (60 * 24)) / 60);
+    const mins = totalMin % 60;
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    return `${Math.max(1, mins)}m`;
+  }
+
+  function applyTimedPromoBonusToUser(user, promo, sign = 1) {
+    if (!user || !promo) return;
+    const val = Number(promo.rewardValue || 0) || 0;
+    if (!val) return;
+    const users = readLs('forest_users_v1', []);
+    const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+    if (uIdx < 0) return;
+    const lines = Array.isArray(users[uIdx].simLines) ? [...users[uIdx].simLines] : [];
+    const targetDigitsSet = new Set((Array.isArray(promo.targetPhones) ? promo.targetPhones : []).map(normDigits).filter(Boolean));
+    let changed = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const d = normDigits(l.phone);
+      if (promo.targetScope === 'SELECTED' && targetDigitsSet.size && !targetDigitsSet.has(d)) continue;
+      if (promo.targetScope === 'PREPAID' && !isPrepaidLine(l)) continue;
+      if (promo.targetScope === 'POSTPAID' && isPrepaidLine(l)) continue;
+
+      const bon = {
+        gb: Number(l.topupBonuses?.gb || 0) || 0,
+        minutes: Number(l.topupBonuses?.minutes || 0) || 0,
+        sms: Number(l.topupBonuses?.sms || 0) || 0,
+        roamGb: Number(l.topupBonuses?.roamGb || 0) || 0
+      };
+      if (promo.rewardType === 'GB') bon.gb = Math.max(0, Math.round((bon.gb + sign * val) * 100) / 100);
+      if (promo.rewardType === 'MIN') bon.minutes = Math.max(0, Math.round((bon.minutes + sign * val) * 100) / 100);
+      if (promo.rewardType === 'SMS') bon.sms = Math.max(0, Math.round((bon.sms + sign * val) * 100) / 100);
+      if (promo.rewardType === 'ROAM_GB') bon.roamGb = Math.max(0, Math.round((bon.roamGb + sign * val) * 100) / 100);
+      lines[i] = { ...l, topupBonuses: bon };
+      changed = true;
+    }
+
+    if (changed) {
+      users[uIdx] = { ...users[uIdx], simLines: lines };
+      writeLs('forest_users_v1', users);
+      replicateUserDoc(users[uIdx]);
+    }
+  }
+
+  function purgeExpiredTimedPromotions() {
+    const now = Date.now();
+    const promos = getTimedPromotions();
+    if (!promos.length) return [];
+    let changed = false;
+    const users = readLs('forest_users_v1', []);
+
+    const kept = promos.map(p => {
+      const endsAtMs = parsePromoEndsAtMs(p);
+      if (p.active !== false && endsAtMs && endsAtMs <= now) {
+        changed = true;
+        if (p.bonusApplied) {
+          for (const u of users) {
+            if (u && u.role !== 'ADMIN') applyTimedPromoBonusToUser(u, p, -1);
+          }
+        }
+        return { ...p, active: false, bonusApplied: false, expiredAtMs: now };
+      }
+      return p;
+    });
+
+    if (changed) {
+      writeLs(TIMED_PROMOS_KEY, kept);
+      replicateConfigDoc('timed_promotions', { items: kept });
+    }
+    return kept;
   }
 
   function getUserPromotions(user) {
@@ -587,6 +702,8 @@
     const totalGb = Math.round((packageGb + totalBonusGb) * 100) / 100;
     const remainingGb = Math.max(0, Math.round((totalGb - dataUsedGb) * 100) / 100);
 
+    const activeTimedPromos = getTimedPromotions().filter(p => isTimedPromoActive(p));
+
     return {
       linesCount: lines.length,
       totalBalance: toMoney(totalBalance),
@@ -611,7 +728,7 @@
       totalRoamGb,
       remainingRoamGb,
       roamUsedGb: Math.round(roamUsedGb * 100) / 100,
-      activePromotionsCount: promos.length
+      activePromotionsCount: promos.length + activeTimedPromos.length
     };
   }
 
@@ -873,6 +990,13 @@
     renderTrashPanel();
     if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
     removeTrashedThreadNodesFromDom();
+    const peerEl = document.getElementById('active-thread-peer');
+    const metaEl = document.getElementById('active-thread-meta');
+    const msgsBox = document.getElementById('thread-messages-list');
+    if (peerEl) peerEl.textContent = 'Wybierz konwersację';
+    if (metaEl) metaEl.textContent = 'Brak wybranej rozmowy';
+    if (msgsBox) msgsBox.innerHTML = '';
+    syncConversationsCountInDom();
   }
 
   function removeTrashedThreadNodesFromDom() {
@@ -899,7 +1023,6 @@
 
   function cleanupDuplicateSummariesInDom() {
     const servicesPane = document.getElementById('tab-services');
-    const promosPane = document.getElementById('tab-promos') || document.getElementById('tab-promotions');
     if (!servicesPane) return;
 
     const allWidgets = Array.from(servicesPane.querySelectorAll('#forest-account-summary-widget'));
@@ -907,6 +1030,7 @@
 
     servicesPane.querySelectorAll('div, section, h3, h4').forEach(node => {
       if (node.id === 'forest-account-summary-widget') return;
+      if (node.closest('[data-line-phone], details')) return;
       const txt = (node.textContent || '').trim();
       const lower = txt.toLowerCase();
 
@@ -914,18 +1038,6 @@
         const card = node.closest('.forest-card, .rounded-3xl, section') || node;
         if (card && card !== servicesPane && card.id !== 'forest-account-summary-widget') {
           card.remove();
-        }
-      }
-
-      if ((lower.includes('aktywowane pakiety i promocje ussd') || lower.includes('promocje ussd')) && txt.length < 4000) {
-        const card = node.closest('.forest-card, .rounded-3xl, section') || node;
-        if (card && card !== servicesPane && card.id !== 'forest-account-summary-widget') {
-          if (promosPane && !promosPane.contains(card)) {
-            card.dataset.movedFromServices = '1';
-            promosPane.prepend(card);
-          } else if (!promosPane) {
-            card.remove();
-          }
         }
       }
     });
@@ -939,7 +1051,6 @@
     });
   }
 
-  
   function syncAccordionLineUsageInDom() {
     const servicesPane = document.getElementById('tab-services');
     const user = getSessionUser();
@@ -1084,12 +1195,8 @@
     const promosPane = document.getElementById('tab-promos') || document.getElementById('tab-promotions');
     if (!promosPane) return;
 
-    promosPane.querySelectorAll('#forest-account-summary-widget, div, section').forEach(el => {
-      if (el === promosPane) return;
-      const t = (el.textContent || '').toLowerCase();
-      if ((t.includes('podsumowanie konta') || t.includes('łączne zasoby') || t.includes('zasoby wg numeru')) && t.length < 4000) {
-        if (el.id !== 'forest-active-promotions-panel') el.remove();
-      }
+    Array.from(promosPane.children).forEach(el => {
+      if (el.id !== 'forest-active-promotions-panel' && el.id !== 'forest-timed-promotions-client-panel') el.remove();
     });
 
     let box = document.getElementById('forest-active-promotions-panel');
@@ -1106,10 +1213,7 @@
 
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Zakładka Promocje</div>
-          <h4 class="text-lg font-bold text-white">Aktywowane pakiety i promocje USSD</h4>
-        </div>
+        <h4 class="text-lg font-bold text-white">Aktywowane pakiety i promocje USSD</h4>
         <span class="text-xs text-neutral-400">Aktywne: <strong class="text-white">${promos.length}</strong></span>
       </div>
       ${promos.length ? `
@@ -1138,6 +1242,56 @@
         disableUserPromotion(user, pid);
       });
     });
+
+    let timedBox = document.getElementById('forest-timed-promotions-client-panel');
+    if (!timedBox) {
+      timedBox = document.createElement('div');
+      timedBox.id = 'forest-timed-promotions-client-panel';
+      timedBox.className = 'forest-card rounded-3xl p-5 sm:p-6 space-y-3 mt-4';
+      promosPane.appendChild(timedBox);
+    }
+
+    const now = Date.now();
+    const myDigits = new Set(lines.map(l => normDigits(l.phone)).filter(Boolean));
+    const hasPrepaid = lines.some(isPrepaidLine);
+    const hasPostpaid = lines.some(l => !isPrepaidLine(l));
+
+    const activeTimed = getTimedPromotions().filter(p => {
+      if (!isTimedPromoActive(p, now)) return false;
+      if (p.targetScope === 'PREPAID') return hasPrepaid;
+      if (p.targetScope === 'POSTPAID') return hasPostpaid;
+      if (p.targetScope === 'SELECTED') {
+        const targets = Array.isArray(p.targetPhones) ? p.targetPhones.map(normDigits) : [];
+        return targets.some(d => myDigits.has(d));
+      }
+      return true;
+    });
+
+    timedBox.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 class="text-lg font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px] text-emerald-300">schedule</span>Promocje ograniczone czasowo</h4>
+        <span class="text-xs text-emerald-300 font-semibold">Aktywne: ${activeTimed.length}</span>
+      </div>
+      ${activeTimed.length ? `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          ${activeTimed.map(p => {
+            const endsMs = parsePromoEndsAtMs(p);
+            const endStr = endsMs ? new Date(endsMs).toLocaleString('pl-PL') : 'Bez limitu czasu';
+            const remStr = endsMs ? formatRemainingDuration(endsMs, now) : '';
+            return `
+              <div class="p-4 rounded-2xl bg-black border border-emerald-500/30 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-white">${esc(p.title || 'Promocja czasowa')}</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 font-mono text-[10px]">${esc(remStr || 'AKTYWNA')}</span>
+                </div>
+                <div class="text-neutral-300">${esc(p.description || '')}</div>
+                <div class="text-emerald-300 font-semibold">Bonus: ${esc(p.rewardValue || 0)} ${esc(p.rewardType || 'GB')} · Ważna do: <span class="text-white">${esc(endStr)}</span></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '<div class="text-xs text-neutral-400 p-3.5 rounded-2xl bg-black border border-white/10">Brak aktywnych promocji ograniczonych czasowo dla Twoich numerów.</div>'}
+    `;
   }
 
   function injectPromotionsTab() {
@@ -1355,7 +1509,7 @@
       } catch (_) {}
       renderVoiceCallsPanel();
       renderAccountSummaryWidget();
-    syncAccordionLineUsageInDom();
+      syncAccordionLineUsageInDom();
 
       const fb = document.getElementById('forest-call-feedback');
       if (fb) {
@@ -1387,7 +1541,7 @@
       </div>
       <form id="forest-special-sms-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
         <select id="special-sms-sender" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
-          ${lines.map(l => `<option value="${esc(normDigits(l.phone))}">${esc(l.phone)}</option>`).join('')}
+          ${lines.map(l => `<option value="${esc(normDigits(l.phone))}">${esc(l.phone)} (${esc(getLineTypeLabel(l))})</option>`).join('')}
         </select>
         <input type="text" id="special-sms-number" required placeholder="Numer specjalny" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white font-mono">
         <input type="text" id="special-sms-body" required placeholder="Treść SMS" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
@@ -1477,7 +1631,7 @@
       if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(msgs);
       if (fb) fb.classList.remove('hidden');
       renderAccountSummaryWidget();
-    syncAccordionLineUsageInDom();
+      syncAccordionLineUsageInDom();
       renderPromotionsTabPanel();
       injectNetworkBroadcastThreadInDom();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
@@ -1694,6 +1848,7 @@
         renderTrashPanel();
         injectNetworkBroadcastThreadInDom();
         if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
+        syncConversationsCountInDom();
       });
     });
 
@@ -1734,6 +1889,7 @@
         document.getElementById(paneId)?.classList.remove('hidden');
         if (paneId === 'admin-costs') renderCostsPane();
         if (paneId === 'admin-broadcast') renderBroadcastPane();
+        if (paneId === 'admin-timed-promos') renderTimedPromosPane();
         if (paneId === 'admin-advisors') renderAdvisorsPane();
         if (paneId === 'admin-special-sms') renderSpecialSmsRulesPane();
       });
@@ -1741,6 +1897,7 @@
 
     addTab('admin-tab-costs-btn', 'Koszty', 'admin-costs');
     addTab('admin-tab-broadcast-btn', 'Komunikaty sieci (SMS/MMS)', 'admin-broadcast');
+    addTab('admin-tab-timed-promos-btn', 'Promocje czasowe', 'admin-timed-promos');
     addTab('admin-tab-special-sms-btn', 'SMS specjalne', 'admin-special-sms');
     addTab('admin-tab-advisors-btn', 'Doradcy (Admin)', 'admin-advisors');
 
@@ -1789,12 +1946,18 @@
         <div id="broadcast-subscribers-box" class="hidden p-4 rounded-2xl bg-black border border-white/15 space-y-2.5 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-neutral-200">Wybierz abonentów sieci:</span>
-            <div class="flex items-center gap-3">
-              <button type="button" id="broadcast-select-all" class="text-neutral-300 hover:text-white underline">Zaznacz wszystkich</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="search" id="broadcast-search-input" placeholder="Szukaj po imieniu, nazwisku lub numerze..." class="px-3 py-1.5 rounded-lg bg-[#111] border border-white/15 text-white text-xs w-64">
+              <select id="broadcast-type-filter" class="px-2.5 py-1.5 rounded-lg bg-[#111] border border-white/15 text-white text-xs">
+                <option value="ALL">Wszystkie typy</option>
+                <option value="PREPAID">Na kartę</option>
+                <option value="POSTPAID">Na abonament</option>
+              </select>
+              <button type="button" id="broadcast-select-all" class="text-neutral-300 hover:text-white underline">Zaznacz widocznych</button>
               <button type="button" id="broadcast-clear-all" class="text-neutral-400 hover:text-white underline">Odznacz</button>
             </div>
           </div>
-          <div id="broadcast-subscribers-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1"></div>
+          <div id="broadcast-subscribers-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1"></div>
         </div>
         <textarea id="broadcast-text" rows="3" required placeholder="Treść komunikatu od FOREST Mobile..." class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm text-white"></textarea>
         <button type="submit" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Wyślij do klientów</button>
@@ -1802,6 +1965,73 @@
       </form>
     `;
     adminContent.appendChild(broadcastPane);
+
+    const timedPromosPane = document.createElement('div');
+    timedPromosPane.id = 'admin-timed-promos';
+    timedPromosPane.className = 'admin-pane hidden space-y-6';
+    timedPromosPane.innerHTML = `
+      <form id="admin-timed-promo-form" class="forest-card rounded-3xl p-6 space-y-4">
+        <div>
+          <h2 class="text-xl font-bold text-white">Promocje ograniczone czasowo</h2>
+          <p class="text-xs text-neutral-400 mt-1">Organizuj promocje czasowe z automatycznym wygaśnięciem, opcjonalnym bonusem oraz wysyłką komunikatu SMS/MMS przez <strong class="text-white">FOREST Mobile</strong>.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <input type="text" id="timed-promo-title" required placeholder="Nazwa promocji (np. Weekend 50 GB)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <select id="timed-promo-scope" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+            <option value="ALL">Wszyscy klienci sieci</option>
+            <option value="PREPAID">Tylko Na kartę</option>
+            <option value="POSTPAID">Tylko Na abonament</option>
+            <option value="SELECTED">Tylko wybrani abonenci</option>
+          </select>
+          <select id="timed-promo-reward-type" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+            <option value="GB">Bonus GB</option>
+            <option value="MIN">Bonus minuty</option>
+            <option value="SMS">Bonus SMS/MMS</option>
+            <option value="ROAM_GB">Bonus Roaming UE (GB)</option>
+          </select>
+          <input type="number" step="any" min="0" id="timed-promo-reward-val" value="10" placeholder="Wartość bonusu" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label class="block text-neutral-400 mb-1">Czas trwania (godziny)</label>
+            <input type="number" min="1" max="8760" id="timed-promo-hours" value="72" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          </div>
+          <div>
+            <label class="block text-neutral-400 mb-1">Kanał komunikatu</label>
+            <select id="timed-promo-channel" class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+              <option value="SMS">SMS sieciowy (FOREST Mobile)</option>
+              <option value="MMS">MMS sieciowy (FOREST Mobile)</option>
+              <option value="NONE">Bez wysyłania SMS/MMS</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-2">
+            <label class="inline-flex items-center gap-2 text-neutral-200 cursor-pointer">
+              <input type="checkbox" id="timed-promo-apply-bonus" checked class="accent-white">
+              <span>Nalicz bonus automatycznie</span>
+            </label>
+          </div>
+        </div>
+        <div id="timed-promo-subscribers-box" class="hidden p-4 rounded-2xl bg-black border border-white/15 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-neutral-200">Wybierz abonentów dla promocji:</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="search" id="timed-promo-search-input" placeholder="Szukaj po imieniu, nazwisku lub numerze..." class="px-3 py-1.5 rounded-lg bg-[#111] border border-white/15 text-white text-xs w-64">
+              <select id="timed-promo-type-filter" class="px-2.5 py-1.5 rounded-lg bg-[#111] border border-white/15 text-white text-xs">
+                <option value="ALL">Wszystkie typy</option>
+                <option value="PREPAID">Na kartę</option>
+                <option value="POSTPAID">Na abonament</option>
+              </select>
+            </div>
+          </div>
+          <div id="timed-promo-subscribers-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1"></div>
+        </div>
+        <textarea id="timed-promo-desc" rows="2" placeholder="Opis promocji / treść komunikatu dla abonentów..." class="w-full px-3.5 py-3 rounded-xl bg-black border border-white/15 text-sm text-white"></textarea>
+        <button type="submit" class="px-7 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200">Uruchom promocję czasową</button>
+        <div id="admin-timed-promo-feedback" class="hidden text-xs text-emerald-300"></div>
+      </form>
+      <div id="admin-timed-promos-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+    `;
+    adminContent.appendChild(timedPromosPane);
 
     const specialSmsPane = document.createElement('div');
     specialSmsPane.id = 'admin-special-sms';
@@ -1864,12 +2094,20 @@
     document.getElementById('broadcast-target')?.addEventListener('change', (e) => {
       document.getElementById('broadcast-subscribers-box')?.classList.toggle('hidden', e.target.value !== 'SELECTED');
     });
+    document.getElementById('broadcast-search-input')?.addEventListener('input', renderBroadcastPane);
+    document.getElementById('broadcast-type-filter')?.addEventListener('change', renderBroadcastPane);
     document.getElementById('broadcast-select-all')?.addEventListener('click', () => {
-      document.querySelectorAll('#broadcast-subscribers-list input[type="checkbox"]').forEach(cb => { cb.checked = true; });
+      document.querySelectorAll('#broadcast-subscribers-list label:not(.hidden) input[type="checkbox"]').forEach(cb => { cb.checked = true; });
     });
     document.getElementById('broadcast-clear-all')?.addEventListener('click', () => {
       document.querySelectorAll('#broadcast-subscribers-list input[type="checkbox"]').forEach(cb => { cb.checked = false; });
     });
+
+    document.getElementById('timed-promo-scope')?.addEventListener('change', (e) => {
+      document.getElementById('timed-promo-subscribers-box')?.classList.toggle('hidden', e.target.value !== 'SELECTED');
+    });
+    document.getElementById('timed-promo-search-input')?.addEventListener('input', renderTimedPromosPane);
+    document.getElementById('timed-promo-type-filter')?.addEventListener('change', renderTimedPromosPane);
 
     document.getElementById('admin-costs-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1936,6 +2174,97 @@
       if (fb) { fb.textContent = `Wysłano komunikat ${bType} jako FOREST Mobile do ${count} numerów.`; fb.classList.remove('hidden'); }
       (e.target).reset();
       document.getElementById('broadcast-subscribers-box')?.classList.add('hidden');
+    });
+
+    document.getElementById('admin-timed-promo-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = (document.getElementById('timed-promo-title')?.value || '').trim();
+      const targetScope = document.getElementById('timed-promo-scope')?.value || 'ALL';
+      const rewardType = document.getElementById('timed-promo-reward-type')?.value || 'GB';
+      const rewardValue = Math.max(0, Number(document.getElementById('timed-promo-reward-val')?.value || 0));
+      const hours = Math.max(1, Number(document.getElementById('timed-promo-hours')?.value || 24));
+      const channel = document.getElementById('timed-promo-channel')?.value || 'SMS';
+      const applyBonus = Boolean(document.getElementById('timed-promo-apply-bonus')?.checked);
+      const description = (document.getElementById('timed-promo-desc')?.value || '').trim();
+      if (!title) return;
+
+      const selectedPhones = Array.from(document.querySelectorAll('#timed-promo-subscribers-list input[type="checkbox"]:checked'))
+        .map(cb => normDigits(cb.value))
+        .filter(Boolean);
+
+      const now = Date.now();
+      const endsAtMs = now + hours * 3600 * 1000;
+      const promo = {
+        id: `tpromo_${now}`,
+        title,
+        description,
+        targetScope,
+        targetPhones: selectedPhones,
+        rewardType,
+        rewardValue,
+        hours,
+        channel,
+        createdAtMs: now,
+        endsAtMs,
+        active: true,
+        bonusApplied: applyBonus
+      };
+
+      const promos = getTimedPromotions();
+      promos.unshift(promo);
+      setTimedPromotions(promos);
+
+      const users = readLs('forest_users_v1', []);
+      const clients = users.filter(u => u && u.role !== 'ADMIN');
+      if (applyBonus && rewardValue > 0) {
+        for (const c of clients) applyTimedPromoBonusToUser(c, promo, 1);
+      }
+
+      let sentCount = 0;
+      if (channel === 'SMS' || channel === 'MMS') {
+        const msgs = readLs('forest_messages_v1', []);
+        const selectedSet = new Set(selectedPhones);
+        const msgBody = description || `Promocja ograniczona czasowo: ${title} (+${rewardValue} ${rewardType}), ważna do ${new Date(endsAtMs).toLocaleString('pl-PL')}.`;
+        for (const c of clients) {
+          const lines = Array.isArray(c.simLines) && c.simLines.length ? c.simLines : (c.phone ? [{ phone: c.phone }] : []);
+          for (const l of lines) {
+            const d = normDigits(l.phone);
+            if (!d) continue;
+            if (targetScope === 'SELECTED' && !selectedSet.has(d)) continue;
+            if (targetScope === 'PREPAID' && !isPrepaidLine(l)) continue;
+            if (targetScope === 'POSTPAID' && isPrepaidLine(l)) continue;
+
+            const record = {
+              id: `tpromo_msg_${now}_${sentCount}`,
+              fromPhone: 'FOREST Mobile',
+              senderName: 'FOREST Mobile',
+              toPhone: l.phone,
+              text: `[${channel} · Promocja czasowa] ${title}: ${msgBody}`,
+              isRcs: false,
+              isNetworkBroadcast: true,
+              createdAtMs: now + sentCount
+            };
+            msgs.push(record);
+            replicateMessageDoc(record);
+            sentCount++;
+          }
+        }
+        writeLs('forest_messages_v1', msgs);
+        if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(msgs);
+        injectNetworkBroadcastThreadInDom();
+      }
+
+      renderTimedPromosPane();
+      renderAccountSummaryWidget();
+      syncAccordionLineUsageInDom();
+      renderPromotionsTabPanel();
+      (e.target).reset();
+      document.getElementById('timed-promo-subscribers-box')?.classList.add('hidden');
+      const fb = document.getElementById('admin-timed-promo-feedback');
+      if (fb) {
+        fb.textContent = `Uruchomiono promocję „${title}” na ${hours}h${channel !== 'NONE' ? ` (wysłano ${sentCount} komunikatów ${channel})` : ''}.`;
+        fb.classList.remove('hidden');
+      }
     });
 
     document.getElementById('admin-special-sms-form')?.addEventListener('submit', (e) => {
@@ -2017,34 +2346,148 @@
     setVal('cost-trash-days', c.trashAutoDeleteDays);
   }
 
+  function buildSubscriberRows(query, typeFilter) {
+    const q = String(query || '').trim().toLowerCase();
+    const users = readLs('forest_users_v1', []).filter(u => u && u.role !== 'ADMIN');
+    const rows = [];
+    for (const u of users) {
+      const lines = Array.isArray(u.simLines) && u.simLines.length ? u.simLines : (u.phone ? [{ phone: u.phone, tariffName: u.packageName || '' }] : []);
+      for (const l of lines) {
+        const d = normDigits(l.phone);
+        if (!d) continue;
+        const prep = isPrepaidLine(l);
+        if (typeFilter === 'PREPAID' && !prep) continue;
+        if (typeFilter === 'POSTPAID' && prep) continue;
+        const lineType = prep ? 'Na kartę' : 'Na abonament';
+        const userName = u.name || 'Klient';
+        const haystack = `${userName} ${l.phone} ${d} ${lineType} ${l.tariffName || ''}`.toLowerCase();
+        if (q && !haystack.includes(q)) continue;
+        rows.push({ phone: l.phone, digits: d, name: userName, lineType, prep });
+      }
+    }
+    return rows;
+  }
+
   function renderBroadcastPane() {
     const sel = document.getElementById('broadcast-target');
     const subList = document.getElementById('broadcast-subscribers-list');
     if (!sel) return;
-    const users = readLs('forest_users_v1', []).filter(u => u && u.role !== 'ADMIN');
+    const query = document.getElementById('broadcast-search-input')?.value || '';
+    const typeFilter = document.getElementById('broadcast-type-filter')?.value || 'ALL';
+    const allRows = buildSubscriberRows('', 'ALL');
+    const filteredRows = buildSubscriberRows(query, typeFilter);
+
     const opts = [
       '<option value="ALL">Wszyscy klienci sieci</option>',
       '<option value="SELECTED">Tylko wybrani abonenci (z listy poniżej)</option>'
     ];
-    const items = [];
-    for (const u of users) {
-      const lines = Array.isArray(u.simLines) && u.simLines.length ? u.simLines : (u.phone ? [{ phone: u.phone }] : []);
-      for (const l of lines) {
-        const d = normDigits(l.phone);
-        if (!d) continue;
-        opts.push(`<option value="${esc(d)}">${esc(l.phone)} — ${esc(u.name || 'Klient')}</option>`);
-        items.push(`
-          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[#0e0e0e] border border-white/10 cursor-pointer">
-            <input type="checkbox" value="${esc(d)}" class="accent-white">
-            <span class="truncate"><strong class="text-white">${esc(l.phone)}</strong> · ${esc(u.name || 'Klient')}</span>
-          </label>
-        `);
-      }
+    for (const r of allRows) {
+      opts.push(`<option value="${esc(r.digits)}">${esc(r.phone)} (${esc(r.lineType)}) — ${esc(r.name)}</option>`);
     }
     const prevVal = sel.value;
     sel.innerHTML = opts.join('');
     if (prevVal) sel.value = prevVal;
-    if (subList) subList.innerHTML = items.length ? items.join('') : '<div class="text-neutral-500">Brak abonentów w sieci.</div>';
+
+    if (subList) {
+      const checkedBefore = new Set(Array.from(subList.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value));
+      subList.innerHTML = filteredRows.length
+        ? filteredRows.map(r => `
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[#0e0e0e] border border-white/10 cursor-pointer">
+              <input type="checkbox" value="${esc(r.digits)}" ${checkedBefore.has(r.digits) ? 'checked' : ''} class="accent-white">
+              <span class="truncate"><strong class="text-white">${esc(r.phone)}</strong> <span class="text-emerald-300">(${esc(r.lineType)})</span> · ${esc(r.name)}</span>
+            </label>
+          `).join('')
+        : '<div class="text-neutral-500 col-span-full">Brak abonentów spełniających kryteria wyszukiwania.</div>';
+    }
+  }
+
+  function renderTimedPromosPane() {
+    const subList = document.getElementById('timed-promo-subscribers-list');
+    const listEl = document.getElementById('admin-timed-promos-list');
+    if (subList) {
+      const query = document.getElementById('timed-promo-search-input')?.value || '';
+      const typeFilter = document.getElementById('timed-promo-type-filter')?.value || 'ALL';
+      const rows = buildSubscriberRows(query, typeFilter);
+      const checkedBefore = new Set(Array.from(subList.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value));
+      subList.innerHTML = rows.length
+        ? rows.map(r => `
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-[#0e0e0e] border border-white/10 cursor-pointer">
+              <input type="checkbox" value="${esc(r.digits)}" ${checkedBefore.has(r.digits) ? 'checked' : ''} class="accent-white">
+              <span class="truncate"><strong class="text-white">${esc(r.phone)}</strong> <span class="text-emerald-300">(${esc(r.lineType)})</span> · ${esc(r.name)}</span>
+            </label>
+          `).join('')
+        : '<div class="text-neutral-500 col-span-full">Brak abonentów spełniających kryteria.</div>';
+    }
+
+    if (!listEl) return;
+    purgeExpiredTimedPromotions();
+    const promos = getTimedPromotions();
+    const now = Date.now();
+    if (!promos.length) {
+      listEl.innerHTML = '<div class="p-4 rounded-2xl bg-black border border-white/10 text-neutral-400 col-span-full">Brak promocji ograniczonych czasowo.</div>';
+      return;
+    }
+    listEl.innerHTML = promos.map((p, idx) => {
+      const active = isTimedPromoActive(p, now);
+      const endsMs = parsePromoEndsAtMs(p);
+      const endStr = endsMs ? new Date(endsMs).toLocaleString('pl-PL') : '—';
+      const remStr = active && endsMs ? formatRemainingDuration(endsMs, now) : 'Wygasła';
+      return `
+        <div class="p-4 rounded-2xl bg-black border ${active ? 'border-emerald-500/30' : 'border-white/10'} space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-white">${esc(p.title || 'Promocja')}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${active ? 'bg-emerald-400 text-black' : 'bg-white/10 text-neutral-400'}">${esc(remStr)}</span>
+          </div>
+          <div class="text-neutral-300">${esc(p.description || '')}</div>
+          <div class="text-[11px] text-neutral-400">Zakres: <strong class="text-white">${esc(p.targetScope || 'ALL')}</strong> · Bonus: <strong class="text-emerald-300">${esc(p.rewardValue || 0)} ${esc(p.rewardType || 'GB')}</strong> · Do: ${esc(endStr)}</div>
+          <div class="flex items-center gap-2 pt-1">
+            ${active ? `<button type="button" data-end-promo="${idx}" class="px-3 py-1 rounded-lg border border-amber-400/40 text-amber-200">Zakończ teraz</button>` : ''}
+            <button type="button" data-del-promo="${idx}" class="px-3 py-1 rounded-lg border border-rose-400/40 text-rose-200">Usuń</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-end-promo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.endPromo);
+        const promos = getTimedPromotions();
+        const p = promos[idx];
+        if (!p) return;
+        if (p.bonusApplied) {
+          const users = readLs('forest_users_v1', []);
+          for (const u of users) {
+            if (u && u.role !== 'ADMIN') applyTimedPromoBonusToUser(u, p, -1);
+          }
+        }
+        promos[idx] = { ...p, active: false, bonusApplied: false, endsAtMs: Date.now() };
+        setTimedPromotions(promos);
+        renderTimedPromosPane();
+        renderAccountSummaryWidget();
+        syncAccordionLineUsageInDom();
+        renderPromotionsTabPanel();
+      });
+    });
+
+    listEl.querySelectorAll('[data-del-promo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.delPromo);
+        const promos = getTimedPromotions();
+        const p = promos[idx];
+        if (p && p.active !== false && p.bonusApplied) {
+          const users = readLs('forest_users_v1', []);
+          for (const u of users) {
+            if (u && u.role !== 'ADMIN') applyTimedPromoBonusToUser(u, p, -1);
+          }
+        }
+        promos.splice(idx, 1);
+        setTimedPromotions(promos);
+        renderTimedPromosPane();
+        renderAccountSummaryWidget();
+        syncAccordionLineUsageInDom();
+        renderPromotionsTabPanel();
+      });
+    });
   }
 
   function renderAdvisorsPane() {
@@ -2134,7 +2577,7 @@
       fileInput.value = '';
       if (nameSpan) { nameSpan.textContent = 'Plik'; nameSpan.classList.add('hidden'); }
       renderAccountSummaryWidget();
-    syncAccordionLineUsageInDom();
+      syncAccordionLineUsageInDom();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
     }, true);
   }
@@ -2146,8 +2589,62 @@
     moveThreadToTrash, replicateConfigDoc, replicateMessageDoc,
     getSpecialSmsRules, setSpecialSmsRules, getCallLogs,
     formatCallSourceLabel, getUserPromotions, setUserPromotions, disableUserPromotion,
+    getTimedPromotions, setTimedPromotions, purgeExpiredTimedPromotions, isTimedPromoActive,
     hydrateFromFirestore
   };
+
+  function countActiveConversations(user) {
+    const msgs = readLs('forest_messages_v1', []);
+    const trash = getTrashThreads();
+    const myDigits = new Set(getUserLines(user).map(l => normDigits(l.phone)).filter(Boolean));
+    const peers = new Set();
+    let hasNet = false;
+
+    for (const m of msgs) {
+      if (!m || isMsgInTrash(m, trash)) continue;
+      if (m.isNetworkBroadcast || String(m.fromPhone || '').toLowerCase() === 'forest mobile') {
+        hasNet = true;
+        continue;
+      }
+      const f = normDigits(m.fromPhone);
+      const t = normDigits(m.toPhone);
+      const other = myDigits.has(f) ? t : (myDigits.has(t) ? f : (f || t));
+      if (other) peers.add(other);
+    }
+    return peers.size + (hasNet ? 1 : 0);
+  }
+
+  function syncConversationsCountInDom() {
+    const messagesTab = document.getElementById('tab-messages');
+    const user = getSessionUser();
+    if (!messagesTab || !user || user.role === 'ADMIN') return;
+    const count = countActiveConversations(user);
+
+    let badge = document.getElementById('forest-active-threads-count');
+    if (!badge) {
+      const header = messagesTab.querySelector('h3, h4') || messagesTab.firstElementChild;
+      if (!header) return;
+      badge = document.createElement('span');
+      badge.id = 'forest-active-threads-count';
+      badge.className = 'ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+      header.appendChild(badge);
+    }
+    badge.textContent = `Konwersacje: ${count}`;
+
+    const threadsList = document.getElementById('threads-list') || document.getElementById('messages-threads-list');
+    if (threadsList && count === 0) {
+      const emptyNote = threadsList.querySelector('[data-forest-empty-threads]');
+      if (!emptyNote) {
+        const div = document.createElement('div');
+        div.dataset.forestEmptyThreads = '1';
+        div.className = 'p-4 rounded-xl bg-black/60 border border-white/10 text-xs text-neutral-400';
+        div.textContent = 'Brak aktywnych konwersacji (0).';
+        threadsList.appendChild(div);
+      }
+    } else if (threadsList) {
+      threadsList.querySelector('[data-forest-empty-threads]')?.remove();
+    }
+  }
 
   function installExtensionsMessagesHook() {
     const baseRender = window.renderMessagesTab;
@@ -2168,6 +2665,7 @@
       removeTrashedThreadNodesFromDom();
       renderTrashPanel();
       renderSpecialSmsClientBox();
+      syncConversationsCountInDom();
     };
     wrapped.__forestExtWrapped = true;
     window.renderMessagesTab = wrapped;
@@ -2176,6 +2674,7 @@
   const boot = () => {
     hydrateFromFirestore();
     purgeExpiredTrash();
+    purgeExpiredTimedPromotions();
     syncAdvisorsToUsers();
     injectClientExtensions();
     injectAdminExtensions();
@@ -2190,11 +2689,19 @@
     renderTrashPanel();
     injectNetworkBroadcastThreadInDom();
     removeTrashedThreadNodesFromDom();
+    const peerEl = document.getElementById('active-thread-peer');
+    const metaEl = document.getElementById('active-thread-meta');
+    const msgsBox = document.getElementById('thread-messages-list');
+    if (peerEl) peerEl.textContent = 'Wybierz konwersację';
+    if (metaEl) metaEl.textContent = 'Brak wybranej rozmowy';
+    if (msgsBox) msgsBox.innerHTML = '';
+    syncConversationsCountInDom();
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
   setInterval(() => {
+    purgeExpiredTimedPromotions();
     installExtensionsMessagesHook();
     cleanupDuplicateSummariesInDom();
     renderAccountSummaryWidget();
@@ -2202,6 +2709,7 @@
     renderPromotionsTabPanel();
     injectNetworkBroadcastThreadInDom();
     removeTrashedThreadNodesFromDom();
+    syncConversationsCountInDom();
   }, 2500);
 })();
 

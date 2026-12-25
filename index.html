@@ -1223,7 +1223,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-        import { getFirestore, collection, addDoc, getDocs, doc, getDoc, setDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyA5RzcexWyf6OOZEOAaho3OOJuCo0gYVLE",
@@ -2421,7 +2421,13 @@
                                     ${statusOptions}
                                 </select>
                             </label>
-                            <span class="text-[11px] text-neutral-400" id="order-status-saved-${idx}"></span>
+                            <div class="flex items-center gap-3">
+                                <span class="text-[11px] text-neutral-400" id="order-status-saved-${idx}"></span>
+                                <button type="button" data-order-del-idx="${idx}" class="px-3 py-1.5 rounded-lg border border-rose-400/40 text-rose-200 hover:bg-rose-500/20 font-semibold inline-flex items-center gap-1">
+                                    <span class="material-symbols-rounded text-[16px]">delete</span>
+                                    Usuń
+                                </button>
+                            </div>
                         </div>
                     </article>
                 `;
@@ -2442,6 +2448,21 @@
                             if (note) note.textContent = 'Zapisano lokalnie';
                         }
                     }
+                });
+            });
+
+            ordersEl.querySelectorAll('[data-order-del-idx]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const idx = Number(btn.dataset.orderDelIdx);
+                    const ord = adminOrdersCache[idx];
+                    if (!ord) return;
+                    if (ord.id) {
+                        try {
+                            await deleteDoc(doc(db, 'forest_orders', String(ord.id)));
+                        } catch (_) {}
+                    }
+                    adminOrdersCache.splice(idx, 1);
+                    renderAdminOrdersList();
                 });
             });
         }

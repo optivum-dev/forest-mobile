@@ -6,6 +6,7 @@
   const ADVISORS_KEY = 'forest_advisors_v1';
   const CALLS_KEY = 'forest_call_logs_v1';
   const SPECIAL_RULES_KEY = 'forest_special_sms_rules_v1';
+  const PROMOS_KEY = 'forest_ussd_promotions_v1';
   const NETWORK_CHANNEL_ID = 'FOREST_MOBILE_NET';
   const NETWORK_CHANNEL_LABEL = 'FOREST Mobile (Komunikaty sieci)';
   const TRASH_TTL_DAYS = 30;
@@ -63,9 +64,10 @@
         const c = document.cookie.split('; ').find(p => p.startsWith('forest_session_v1='));
         if (c) sess = JSON.parse(decodeURIComponent(c.split('=')[1]));
       }
-      if (!sess?.userId) return null;
+      if (!sess?.userId && !sess?.id) return null;
+      const uid = sess.userId || sess.id;
       const users = readLs('forest_users_v1', []);
-      return users.find(u => String(u.id) === String(sess.userId)) || null;
+      return users.find(u => String(u.id) === String(uid)) || null;
     } catch (_) {
       return null;
     }
@@ -75,9 +77,9 @@
     if (!user) return [];
     if (Array.isArray(user.simLines) && user.simLines.length) return user.simLines;
     if (Array.isArray(user.assignedNumbers) && user.assignedNumbers.length) {
-      return user.assignedNumbers.map(p => ({ phone: p, tariffName: user.packageName || 'Abonament — Forest 5G', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0 } }));
+      return user.assignedNumbers.map(p => ({ phone: p, tariffName: user.packageName || '', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0, minutesUsed: 0 } }));
     }
-    return user.phone ? [{ phone: user.phone, tariffName: user.packageName || 'Abonament — Forest 5G', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0 } }] : [];
+    return user.phone ? [{ phone: user.phone, tariffName: user.packageName || '', balance: 0, topupBonuses: { gb: 0, minutes: 0, sms: 0 }, usage: { smsSent: 0, rcsDataMb: 0, minutesUsed: 0 } }] : [];
   }
 
   function isPrepaidLine(line) {
@@ -110,6 +112,7 @@
         email: { stringValue: String(user.email || '') },
         role: { stringValue: String(user.role || 'CLIENT') },
         simLinesJson: { stringValue: JSON.stringify(Array.isArray(user.simLines) ? user.simLines : []) },
+        ussdPromotionsJson: { stringValue: JSON.stringify(Array.isArray(user.ussdPromotions) ? user.ussdPromotions : []) },
         updatedAt: { integerValue: String(Date.now()) }
       };
       const url = `${FB_FIRESTORE_BASE}/forest_users/${encodeURIComponent(String(user.id))}`;
@@ -223,13 +226,14 @@
     if (__forestHydrating) return;
     __forestHydrating = true;
     try {
-      const [costsDoc, regionDoc, trashDoc, advisorsDoc, rulesDoc, carriersDoc, msgsList] = await Promise.all([
+      const [costsDoc, regionDoc, trashDoc, advisorsDoc, rulesDoc, carriersDoc, promosDoc, msgsList] = await Promise.all([
         fetchFsDoc('forest_config/costs'),
         fetchFsDoc('forest_config/region_prefs'),
         fetchFsDoc('forest_config/trash'),
         fetchFsDoc('forest_config/advisors'),
         fetchFsDoc('forest_config/special_sms_rules'),
         fetchFsDoc('forest_config/carriers'),
+        fetchFsDoc('forest_config/ussd_promotions'),
         fetchFsCollection('forest_messages')
       ]);
 
@@ -254,6 +258,10 @@
       if (carriersDoc && Array.isArray(carriersDoc.items)) {
         writeLs('forest_carriers_v1', carriersDoc.items);
       }
+      if (promosDoc && promosDoc.byUser && typeof promosDoc.byUser === 'object') {
+        writeLs(PROMOS_KEY, promosDoc.byUser);
+        syncPromotionsToUsers(promosDoc.byUser);
+      }
       if (Array.isArray(msgsList)) {
         const sorted = msgsList.sort((a, b) => Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0));
         writeLs('forest_messages_v1', sorted);
@@ -262,7 +270,10 @@
         }
       }
 
+      cleanupDuplicateSummariesInDom();
       renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
+      renderPromotionsTabPanel();
       renderVoiceCallsPanel();
       renderSpecialSmsRulesPane();
       renderSpecialSmsClientBox();
@@ -332,6 +343,93 @@
     replicateConfigDoc('special_sms_rules', { items: arr });
   }
 
+  function getUserPromotions(user) {
+    if (!user) return [];
+    const byUser = readLs(PROMOS_KEY, {});
+    const fromStore = Array.isArray(byUser?.[String(user.id)]) ? byUser[String(user.id)] : [];
+    const fromUser = Array.isArray(user.ussdPromotions) ? user.ussdPromotions : [];
+    const map = new Map();
+    for (const p of [...fromUser, ...fromStore]) {
+      if (!p || p.active === false) continue;
+      const key = String(p.id || p.code || `${p.name || ''}_${p.phone || ''}`);
+      map.set(key, p);
+    }
+    return Array.from(map.values());
+  }
+
+  function syncPromotionsToUsers(byUserMap) {
+    try {
+      const users = readLs('forest_users_v1', []);
+      if (!Array.isArray(users) || !byUserMap || typeof byUserMap !== 'object') return;
+      let changed = false;
+      for (let i = 0; i < users.length; i++) {
+        const u = users[i];
+        if (!u || !u.id) continue;
+        const list = byUserMap[String(u.id)];
+        if (Array.isArray(list)) {
+          users[i] = { ...u, ussdPromotions: list };
+          changed = true;
+        }
+      }
+      if (changed) writeLs('forest_users_v1', users);
+    } catch (_) {}
+  }
+
+  function setUserPromotions(user, promos) {
+    if (!user || !user.id) return;
+    const clean = (Array.isArray(promos) ? promos : []).filter(p => p && p.active !== false);
+    const byUser = readLs(PROMOS_KEY, {});
+    byUser[String(user.id)] = clean;
+    writeLs(PROMOS_KEY, byUser);
+
+    const users = readLs('forest_users_v1', []);
+    const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+    if (uIdx >= 0) {
+      users[uIdx] = { ...users[uIdx], ussdPromotions: clean };
+      writeLs('forest_users_v1', users);
+      replicateUserDoc(users[uIdx]);
+    }
+    replicateConfigDoc('ussd_promotions', { byUser });
+  }
+
+  function disableUserPromotion(user, promoId) {
+    if (!user || !user.id) return;
+    const current = getUserPromotions(user);
+    const target = current.find(p => String(p.id || p.code) === String(promoId));
+    const remaining = current.filter(p => String(p.id || p.code) !== String(promoId));
+
+    if (target) {
+      const users = readLs('forest_users_v1', []);
+      const uIdx = users.findIndex(u => String(u.id) === String(user.id));
+      if (uIdx >= 0) {
+        const lines = Array.isArray(users[uIdx].simLines) ? users[uIdx].simLines : [];
+        const targetDigits = normDigits(target.phone || target.linePhone || '');
+        const lIdx = targetDigits ? lines.findIndex(l => normDigits(l.phone) === targetDigits) : (lines.length ? 0 : -1);
+        const m = String(target.benefitValue || '').match(/(\d+(?:[.,]\d+)?)/);
+        const val = m ? Number(m[1].replace(',', '.')) : 0;
+        if (lIdx >= 0 && val > 0) {
+          const bon = {
+            gb: Number(lines[lIdx].topupBonuses?.gb || 0) || 0,
+            minutes: Number(lines[lIdx].topupBonuses?.minutes || 0) || 0,
+            sms: Number(lines[lIdx].topupBonuses?.sms || 0) || 0
+          };
+          if (target.benefitType === 'internet') bon.gb = Math.max(0, Math.round((bon.gb - val) * 100) / 100);
+          if (target.benefitType === 'minutes') bon.minutes = Math.max(0, Math.round((bon.minutes - val) * 100) / 100);
+          if (target.benefitType === 'sms') bon.sms = Math.max(0, Math.round((bon.sms - val) * 100) / 100);
+          lines[lIdx] = { ...lines[lIdx], topupBonuses: bon };
+          users[uIdx] = { ...users[uIdx], simLines: lines };
+          writeLs('forest_users_v1', users);
+          replicateUserDoc(users[uIdx]);
+        }
+      }
+    }
+
+    setUserPromotions(user, remaining);
+    renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
+    renderPromotionsTabPanel();
+  }
+
   function purgeExpiredTrash() {
     const costs = getCosts();
     const ttlMs = (Number(costs.trashAutoDeleteDays) || TRASH_TTL_DAYS) * 24 * 60 * 60 * 1000;
@@ -392,28 +490,48 @@
 
   function computeAccountSummary(user) {
     const lines = getUserLines(user);
-    const promos = Array.isArray(user?.ussdPromotions) ? user.ussdPromotions : [];
+    const promos = getUserPromotions(user);
+    const callLogs = typeof getCallLogs === 'function' ? getCallLogs() : readLs('forest_call_logs_v1', []);
+
     let totalBalance = 0;
     let bonusGb = 0;
     let bonusMinutes = 0;
     let bonusSms = 0;
+    let bonusRoamGb = 0;
+
     let packageGb = 0;
     let packageMinutes = 0;
     let packageSms = 0;
+    let packageRoamGb = 0;
+
     let smsSent = 0;
+    let minutesUsed = 0;
     let rcsDataMb = 0;
+    let roamUsedGb = 0;
+
     let unlimitedLines = 0;
     let unlimitedMinutesLines = 0;
+    let unlimitedSmsLines = 0;
+    let unlimitedRoamLines = 0;
 
     const offers = readLs('forest_offers_v1', null);
+    const lineDigitsSet = new Set(lines.map(l => normDigits(l.phone)).filter(Boolean));
+
     for (const line of lines) {
       totalBalance = toMoney(totalBalance + toMoney(line.balance || 0));
       const bon = line.topupBonuses || {};
       bonusGb += Number(bon.gb || 0) || 0;
       bonusMinutes += Number(bon.minutes || 0) || 0;
       bonusSms += Number(bon.sms || 0) || 0;
+      bonusRoamGb += Number(bon.roamGb || 0) || 0;
+
       smsSent += Number(line.usage?.smsSent || 0) || 0;
+      minutesUsed += Number(line.usage?.minutesUsed || 0) || 0;
       rcsDataMb += Number(line.usage?.rcsDataMb || 0) || 0;
+
+      const lineRoamMb = Number(line.usage?.roamDataMb || 0) || 0;
+      const lineRoamGbUsed = Number(line.usage?.roamUsedGb || 0) || 0;
+      roamUsedGb += lineRoamGbUsed + (lineRoamMb / 1024);
 
       const foundPlan = findPlanForLine(line, offers);
       const allow = foundPlan?.allowances;
@@ -425,35 +543,75 @@
         if (allow.minutes?.mode === 'unlimited' && !dis.minutes) unlimitedMinutesLines++;
         else if (allow.minutes?.mode === 'custom') packageMinutes += Number(allow.minutes.value || 0);
 
-        if (allow.sms?.mode === 'custom') packageSms += Number(allow.sms.value || 0);
+        if (allow.sms?.mode === 'unlimited' && !dis.sms) unlimitedSmsLines++;
+        else if (allow.sms?.mode === 'custom') packageSms += Number(allow.sms.value || 0);
+      }
+
+      const roamText = String(foundPlan?.roam || foundPlan?.packageInfo?.roam || '');
+      if (/bez limitu/i.test(roamText)) {
+        unlimitedRoamLines++;
+      } else {
+        const mRoam = roamText.match(/(\d+(?:[.,]\d+)?)\s*GB/i);
+        if (mRoam) packageRoamGb += Number(mRoam[1].replace(',', '.'));
       }
     }
 
+    if (minutesUsed === 0 && Array.isArray(callLogs) && callLogs.length) {
+      const loggedMin = callLogs
+        .filter(c => lineDigitsSet.has(normDigits(c.fromPhone)))
+        .reduce((acc, c) => acc + (Number(c.minutes || 0) + Number(c.seconds || 0) / 60), 0);
+      minutesUsed = Math.round(loggedMin * 100) / 100;
+    }
+
+    let promoGb = 0;
+    let promoMinutes = 0;
+    let promoSms = 0;
+    let promoRoamGb = 0;
     for (const p of promos) {
       const m = String(p.benefitValue || '').match(/(\d+(?:[.,]\d+)?)/);
       const val = m ? Number(m[1].replace(',', '.')) : 0;
       if (!val) continue;
-      if (p.benefitType === 'internet') bonusGb += val;
-      if (p.benefitType === 'minutes') bonusMinutes += val;
-      if (p.benefitType === 'sms') bonusSms += val;
+      if (p.benefitType === 'internet') promoGb += val;
+      if (p.benefitType === 'minutes') promoMinutes += val;
+      if (p.benefitType === 'sms') promoSms += val;
+      if (p.benefitType === 'roaming' || /roaming/i.test(String(p.label || ''))) promoRoamGb += val;
     }
+
+    const totalBonusGb = Math.round((bonusGb + promoGb) * 100) / 100;
+    const totalBonusMinutes = Math.round((bonusMinutes + promoMinutes) * 100) / 100;
+    const totalBonusSms = Math.round((bonusSms + promoSms) * 100) / 100;
+    const totalRoamGb = Math.round((packageRoamGb + bonusRoamGb + promoRoamGb) * 100) / 100;
+    const remainingRoamGb = Math.max(0, Math.round((totalRoamGb - roamUsedGb) * 100) / 100);
+
+    const dataUsedGb = Math.round((rcsDataMb / 1024) * 100) / 100;
+    const totalGb = Math.round((packageGb + totalBonusGb) * 100) / 100;
+    const remainingGb = Math.max(0, Math.round((totalGb - dataUsedGb) * 100) / 100);
 
     return {
       linesCount: lines.length,
       totalBalance: toMoney(totalBalance),
       packageGb: Math.round(packageGb * 100) / 100,
-      bonusGb: Math.round(bonusGb * 100) / 100,
-      totalGb: Math.round((packageGb + bonusGb) * 100) / 100,
+      bonusGb: totalBonusGb,
+      totalGb,
+      remainingGb,
+      dataUsedGb,
       packageMinutes,
-      bonusMinutes,
-      totalMinutes: packageMinutes + bonusMinutes,
+      bonusMinutes: totalBonusMinutes,
+      minutesUsed: Math.round(minutesUsed * 100) / 100,
+      totalMinutes: Math.max(0, Math.round((packageMinutes + totalBonusMinutes - minutesUsed) * 100) / 100),
       unlimitedMinutesLines,
+      unlimitedSmsLines,
       packageSms,
-      bonusSms,
+      bonusSms: totalBonusSms,
       smsSent,
-      totalSms: Math.max(0, packageSms + bonusSms - smsSent),
+      totalSms: Math.max(0, packageSms + totalBonusSms - smsSent),
       rcsDataMb: Math.round(rcsDataMb * 10) / 10,
-      unlimitedLines
+      unlimitedLines,
+      unlimitedRoamLines,
+      totalRoamGb,
+      remainingRoamGb,
+      roamUsedGb: Math.round(roamUsedGb * 100) / 100,
+      activePromotionsCount: promos.length
     };
   }
 
@@ -473,7 +631,6 @@
     return charged > 0 ? `${base} (${fmtZl(charged)})` : base;
   }
 
-  // Kolejność rozliczeń: pakiet -> bonusy -> środki z konta wg cennika
   function chargeFromLineOrPackage(senderDigits, opts) {
     const { kind = 'sms', units = 1, sizeMb = 0, isMms = false, userId = null } = opts || {};
     const costs = getCosts();
@@ -740,10 +897,121 @@
     });
   }
 
+  function cleanupDuplicateSummariesInDom() {
+    const servicesPane = document.getElementById('tab-services');
+    const promosPane = document.getElementById('tab-promos') || document.getElementById('tab-promotions');
+    if (!servicesPane) return;
+
+    const allWidgets = Array.from(servicesPane.querySelectorAll('#forest-account-summary-widget'));
+    allWidgets.slice(1).forEach(w => w.remove());
+
+    servicesPane.querySelectorAll('div, section, h3, h4').forEach(node => {
+      if (node.id === 'forest-account-summary-widget') return;
+      const txt = (node.textContent || '').trim();
+      const lower = txt.toLowerCase();
+
+      if (lower.startsWith('zasoby wg numeru') && txt.length < 3500) {
+        const card = node.closest('.forest-card, .rounded-3xl, section') || node;
+        if (card && card !== servicesPane && card.id !== 'forest-account-summary-widget') {
+          card.remove();
+        }
+      }
+
+      if ((lower.includes('aktywowane pakiety i promocje ussd') || lower.includes('promocje ussd')) && txt.length < 4000) {
+        const card = node.closest('.forest-card, .rounded-3xl, section') || node;
+        if (card && card !== servicesPane && card.id !== 'forest-account-summary-widget') {
+          if (promosPane && !promosPane.contains(card)) {
+            card.dataset.movedFromServices = '1';
+            promosPane.prepend(card);
+          } else if (!promosPane) {
+            card.remove();
+          }
+        }
+      }
+    });
+
+    servicesPane.querySelectorAll('h3, h4').forEach(h => {
+      const t = (h.textContent || '').trim().toLowerCase();
+      if (t === 'podsumowanie konta') {
+        const card = h.closest('.forest-card, .rounded-3xl, section');
+        if (card && card.id !== 'forest-account-summary-widget') card.remove();
+      }
+    });
+  }
+
+  
+  function syncAccordionLineUsageInDom() {
+    const servicesPane = document.getElementById('tab-services');
+    const user = getSessionUser();
+    if (!servicesPane || !user || user.role === 'ADMIN') return;
+    const lines = getUserLines(user);
+    const offers = readLs('forest_offers_v1', null);
+    const callLogs = typeof getCallLogs === 'function' ? getCallLogs() : readLs('forest_call_logs_v1', []);
+
+    const cards = Array.from(servicesPane.querySelectorAll('details, .forest-card, [data-line-phone]'));
+    lines.forEach((line, idx) => {
+      const digits = normDigits(line.phone);
+      const card = cards.find(el => normDigits(el.dataset?.linePhone || '').includes(digits) || (el.textContent || '').includes(line.phone)) || cards[idx];
+      if (!card) return;
+
+      const plan = findPlanForLine(line, offers);
+      const allow = plan?.allowances || {};
+      const bon = line.topupBonuses || {};
+      const dis = line.disabledUnlimited || {};
+
+      const baseGb = allow.internet?.unit === 'MB' ? (Number(allow.internet?.value || 0) / 1024) : Number(allow.internet?.value || 0);
+      const totalGb = Math.round((baseGb + Number(bon.gb || 0)) * 100) / 100;
+      const usedMb = Number(line.usage?.rcsDataMb || 0);
+      const usedGb = Math.round((usedMb / 1024) * 100) / 100;
+      const remGb = Math.max(0, Math.round((totalGb - usedGb) * 100) / 100);
+
+      let minUsed = Number(line.usage?.minutesUsed || 0);
+      if (minUsed === 0 && Array.isArray(callLogs) && callLogs.length) {
+        minUsed = Math.round(callLogs.filter(c => normDigits(c.fromPhone) === digits)
+          .reduce((a, c) => a + Number(c.minutes || 0) + Number(c.seconds || 0) / 60, 0) * 100) / 100;
+      }
+      const totalMin = Number(allow.minutes?.value || 0) + Number(bon.minutes || 0);
+      const remMin = Math.max(0, Math.round((totalMin - minUsed) * 100) / 100);
+
+      const smsSent = Number(line.usage?.smsSent || 0);
+      const totalSms = Number(allow.sms?.value || 0) + Number(bon.sms || 0);
+      const remSms = Math.max(0, totalSms - smsSent);
+
+      const roamText = String(plan?.roam || plan?.packageInfo?.roam || '');
+      const mRoam = roamText.match(/(\d+(?:[.,]\d+)?)\s*GB/i);
+      const baseRoamGb = mRoam ? Number(mRoam[1].replace(',', '.')) : 0;
+      const totalRoamGb = Math.round((baseRoamGb + Number(bon.roamGb || 0)) * 100) / 100;
+      const roamUsedGb = Math.round((Number(line.usage?.roamUsedGb || 0) + Number(line.usage?.roamDataMb || 0) / 1024) * 100) / 100;
+      const remRoamGb = Math.max(0, Math.round((totalRoamGb - roamUsedGb) * 100) / 100);
+
+      let badge = card.querySelector('[data-forest-line-usage-badge]');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.dataset.forestLineUsageBadge = '1';
+        badge.className = 'mt-2 pt-2 border-t border-white/10 flex flex-wrap gap-2 text-[11px] text-neutral-300';
+        card.appendChild(badge);
+      }
+      const minTxt = (allow.minutes?.mode === 'unlimited' && !dis.minutes) ? `Bez limitu (wyk. ${minUsed} min)` : `${remMin} / ${totalMin} min (wyk. ${minUsed})`;
+      const smsTxt = (allow.sms?.mode === 'unlimited' && !dis.sms) ? `Bez limitu (wys. ${smsSent})` : `${remSms} szt. (wys. ${smsSent})`;
+      const netTxt = (allow.internet?.mode === 'unlimited' && !dis.internet) ? `Bez limitu (zuż. ${usedGb} GB)` : `${remGb} / ${totalGb} GB (zuż. ${usedGb} GB)`;
+      const roamTxt = /bez limitu/i.test(roamText) ? `Bez limitu (zuż. ${roamUsedGb} GB)` : (totalRoamGb > 0 ? `${remRoamGb} / ${totalRoamGb} GB UE (zuż. ${roamUsedGb} GB)` : `${roamUsedGb} GB UE`);
+
+      badge.innerHTML = `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-white/10"><span class="material-symbols-rounded text-[14px] text-emerald-300">call</span>${esc(minTxt)}</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-white/10"><span class="material-symbols-rounded text-[14px] text-emerald-300">sms</span>${esc(smsTxt)}</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-white/10"><span class="material-symbols-rounded text-[14px] text-emerald-300">data_usage</span>${esc(netTxt)}</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/70 border border-white/10"><span class="material-symbols-rounded text-[14px] text-emerald-300">public</span>${esc(roamTxt)}</span>
+      `;
+    });
+  }
+
   function renderAccountSummaryWidget() {
     const servicesPane = document.getElementById('tab-services');
     const user = getSessionUser();
     if (!servicesPane || !user || user.role === 'ADMIN') return;
+
+    cleanupDuplicateSummariesInDom();
+
     const s = computeAccountSummary(user);
 
     let box = document.getElementById('forest-account-summary-widget');
@@ -758,37 +1026,149 @@
       ? `${s.unlimitedMinutesLines}× bez limitu${s.totalMinutes > 0 ? ` + ${s.totalMinutes} min` : ''}`
       : `${s.totalMinutes} min`;
 
+    const smsLabel = s.unlimitedSmsLines > 0
+      ? `${s.unlimitedSmsLines}× bez limitu`
+      : `${s.totalSms} szt.`;
+
+    const roamLabel = s.unlimitedRoamLines > 0
+      ? `${s.unlimitedRoamLines}× bez limitu`
+      : `${s.remainingRoamGb} / ${s.totalRoamGb} GB`;
+
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Podsumowanie konta (łącznie)</div>
-          <h4 class="text-lg font-bold text-white">Pakiety, bonusy i środki na koncie</h4>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold flex items-center gap-1.5">
+            <span class="material-symbols-rounded text-[16px]">summarize</span>
+            Podsumowanie konta (łącznie)
+          </div>
+          <h4 class="text-lg font-bold text-white">Pakiety, bonusy, roaming UE i środki na koncie</h4>
         </div>
-        <span class="text-xs text-neutral-400">Numery: <strong class="text-white">${s.linesCount}</strong></span>
+        <span class="text-xs text-neutral-400 inline-flex items-center gap-1.5">
+          <span class="material-symbols-rounded text-[16px] text-emerald-300">sim_card</span>
+          Numery: <strong class="text-white">${s.linesCount}</strong> · Promocje: <strong class="text-emerald-300">${s.activePromotionsCount}</strong>
+        </span>
       </div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 text-xs">
         <div class="p-3.5 rounded-2xl bg-black border border-white/15">
-          <div class="text-neutral-400">Internet (pakiet + bonus)</div>
-          <div class="text-base font-extrabold text-white mt-0.5">${s.unlimitedLines > 0 ? `${s.unlimitedLines}× bez limitu + ` : ''}${s.totalGb} GB</div>
-          <div class="text-[10px] text-neutral-400">Bonus: ${s.bonusGb} GB · RCS: ${s.rcsDataMb} MB</div>
+          <div class="text-neutral-400 flex items-center gap-1.5"><span class="material-symbols-rounded text-[18px] text-emerald-300">data_usage</span>Internet (pakiet + bonus)</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${s.unlimitedLines > 0 ? `${s.unlimitedLines}× bez limitu` : `${s.remainingGb} / ${s.totalGb} GB`}</div>
+          <div class="text-[10px] text-neutral-400">Pakiet: ${s.packageGb} GB · Bonus: ${s.bonusGb} GB · Zużyto: ${s.dataUsedGb} GB (${s.rcsDataMb} MB)</div>
         </div>
         <div class="p-3.5 rounded-2xl bg-black border border-white/15">
-          <div class="text-neutral-400">Minuty (pakiet + bonus)</div>
+          <div class="text-neutral-400 flex items-center gap-1.5"><span class="material-symbols-rounded text-[18px] text-emerald-300">call</span>Minuty (pakiet + bonus)</div>
           <div class="text-base font-extrabold text-white mt-0.5">${esc(minLabel)}</div>
-          <div class="text-[10px] text-neutral-400">Pakiet: ${s.packageMinutes} · Bonus: ${s.bonusMinutes}</div>
+          <div class="text-[10px] text-neutral-400">Pakiet: ${s.packageMinutes} · Bonus: ${s.bonusMinutes} · Wykorzystane: ${s.minutesUsed}</div>
         </div>
         <div class="p-3.5 rounded-2xl bg-black border border-white/15">
-          <div class="text-neutral-400">SMS/MMS pozostałe</div>
-          <div class="text-base font-extrabold text-white mt-0.5">${s.totalSms} szt.</div>
-          <div class="text-[10px] text-neutral-400">Bonus: ${s.bonusSms} · Wysłane: ${s.smsSent}</div>
+          <div class="text-neutral-400 flex items-center gap-1.5"><span class="material-symbols-rounded text-[18px] text-emerald-300">sms</span>SMS/MMS pozostałe</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${esc(smsLabel)}</div>
+          <div class="text-[10px] text-neutral-400">Pakiet: ${s.packageSms} · Bonus: ${s.bonusSms} · Wysłane: ${s.smsSent}</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-black border border-white/15">
+          <div class="text-neutral-400 flex items-center gap-1.5"><span class="material-symbols-rounded text-[18px] text-emerald-300">public</span>Roaming UE</div>
+          <div class="text-base font-extrabold text-white mt-0.5">${esc(roamLabel)}</div>
+          <div class="text-[10px] text-neutral-400">Wykorzystane: ${s.roamUsedGb} GB</div>
         </div>
         <div class="p-3.5 rounded-2xl bg-black border border-emerald-500/30">
-          <div class="text-emerald-300">Środki na koncie</div>
+          <div class="text-emerald-300 flex items-center gap-1.5"><span class="material-symbols-rounded text-[18px]">account_balance_wallet</span>Środki na koncie</div>
           <div class="text-base font-extrabold text-emerald-300 mt-0.5">${esc(fmtZl(s.totalBalance))}</div>
           <div class="text-[10px] text-neutral-400">Kolejność: pakiet → bonus → konto</div>
         </div>
       </div>
     `;
+  }
+
+  function renderPromotionsTabPanel() {
+    const user = getSessionUser();
+    if (!user || user.role === 'ADMIN') return;
+    const promosPane = document.getElementById('tab-promos') || document.getElementById('tab-promotions');
+    if (!promosPane) return;
+
+    promosPane.querySelectorAll('#forest-account-summary-widget, div, section').forEach(el => {
+      if (el === promosPane) return;
+      const t = (el.textContent || '').toLowerCase();
+      if ((t.includes('podsumowanie konta') || t.includes('łączne zasoby') || t.includes('zasoby wg numeru')) && t.length < 4000) {
+        if (el.id !== 'forest-active-promotions-panel') el.remove();
+      }
+    });
+
+    let box = document.getElementById('forest-active-promotions-panel');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'forest-active-promotions-panel';
+      box.className = 'forest-card rounded-3xl p-5 sm:p-6 space-y-3';
+      promosPane.prepend(box);
+    }
+
+    const promos = getUserPromotions(user);
+    const lines = getUserLines(user);
+    const defaultPhone = lines[0]?.phone || '';
+
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Zakładka Promocje</div>
+          <h4 class="text-lg font-bold text-white">Aktywowane pakiety i promocje USSD</h4>
+        </div>
+        <span class="text-xs text-neutral-400">Aktywne: <strong class="text-white">${promos.length}</strong></span>
+      </div>
+      ${promos.length ? `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          ${promos.map(p => {
+            const pid = String(p.id || p.code || '');
+            const phone = p.phone || p.linePhone || defaultPhone || '—';
+            return `
+              <div class="p-4 rounded-2xl bg-black border border-white/15 flex items-start justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="font-bold text-white">${esc(p.name || p.code || 'Promocja')}</div>
+                  <div class="text-emerald-300 font-mono">Kod: ${esc(p.code || '—')} · Numer: <strong class="text-white">${esc(phone)}</strong></div>
+                  <div class="text-neutral-400">Korzyść: ${esc(p.benefitValue || '—')} (${esc(p.benefitType || 'bonus')})</div>
+                </div>
+                <button type="button" data-disable-promo="${esc(pid)}" class="px-3 py-1.5 rounded-lg border border-rose-400/40 text-rose-200 font-semibold hover:bg-rose-500/20 shrink-0">Wyłącz</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '<div class="text-xs text-neutral-400 p-3.5 rounded-2xl bg-black border border-white/10">Brak aktywnych promocji USSD dla tego konta.</div>'}
+    `;
+
+    box.querySelectorAll('[data-disable-promo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.disablePromo;
+        disableUserPromotion(user, pid);
+      });
+    });
+  }
+
+  function injectPromotionsTab() {
+    const portalTabs = document.querySelector('#panel-klienta .flex.flex-wrap.gap-2.p-1\\.5');
+    const dashView = document.getElementById('portal-dashboard-view');
+    if (!portalTabs || !dashView || document.getElementById('tab-promos-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'tab-promos-btn';
+    btn.className = 'portal-tab px-5 py-2.5 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white';
+    btn.dataset.tab = 'tab-promos';
+    btn.textContent = 'Promocje';
+    portalTabs.appendChild(btn);
+
+    let pane = document.getElementById('tab-promos') || document.getElementById('tab-promotions');
+    if (!pane) {
+      pane = document.createElement('div');
+      pane.id = 'tab-promos';
+      pane.className = 'portal-pane hidden space-y-6';
+      dashView.appendChild(pane);
+    }
+
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.portal-tab').forEach(t => { t.classList.remove('active'); t.classList.add('text-neutral-400'); });
+      btn.classList.add('active');
+      btn.classList.remove('text-neutral-400');
+      document.querySelectorAll('.portal-pane').forEach(p => p.classList.add('hidden'));
+      pane.classList.remove('hidden');
+      renderPromotionsTabPanel();
+    });
   }
 
   function injectNetworkBroadcastThreadInDom() {
@@ -919,7 +1299,7 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <select id="call-sender-select" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white"></select>
-          <input type="tel" id="call-target-phone" required placeholder="Numer odbiorcy (np. 500 600 700)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="tel" id="call-target-phone" required placeholder="Numer odbiorcy" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
           <input type="number" id="call-minutes" min="0" value="1" placeholder="Minuty" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
           <input type="number" id="call-seconds" min="0" max="59" value="30" placeholder="Sekundy (0-59)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
         </div>
@@ -975,6 +1355,7 @@
       } catch (_) {}
       renderVoiceCallsPanel();
       renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
 
       const fb = document.getElementById('forest-call-feedback');
       if (fb) {
@@ -1008,8 +1389,8 @@
         <select id="special-sms-sender" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
           ${lines.map(l => `<option value="${esc(normDigits(l.phone))}">${esc(l.phone)}</option>`).join('')}
         </select>
-        <input type="text" id="special-sms-number" required placeholder="Numer specjalny (np. 8010)" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white font-mono">
-        <input type="text" id="special-sms-body" required placeholder="Treść SMS (np. BONUS)" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
+        <input type="text" id="special-sms-number" required placeholder="Numer specjalny" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white font-mono">
+        <input type="text" id="special-sms-body" required placeholder="Treść SMS" class="px-3.5 py-2.5 rounded-xl bg-black border border-white/15 text-white">
         <button type="submit" class="px-5 py-2.5 rounded-full bg-white text-black font-semibold hover:bg-neutral-200">Wyślij SMS</button>
       </form>
       <div id="forest-special-sms-feedback" class="hidden text-xs text-emerald-300"></div>
@@ -1062,31 +1443,32 @@
 
       if (matched && lIdx >= 0) {
         const val = Number(matched.rewardValue || 0) || 0;
-        const bon = {
-          gb: Number(uLines[lIdx].topupBonuses?.gb || 0) || 0,
-          minutes: Number(uLines[lIdx].topupBonuses?.minutes || 0) || 0,
-          sms: Number(uLines[lIdx].topupBonuses?.sms || 0) || 0
+        const promoEntry = {
+          id: `promo_${Date.now()}`,
+          code: `${targetNum}:${bodyText.toUpperCase()}`,
+          name: matched.label || `SMS specjalny ${targetNum}`,
+          phone: line?.phone || senderDigits,
+          benefitType: matched.rewardType === 'GB' ? 'internet' : (matched.rewardType === 'MIN' ? 'minutes' : 'sms'),
+          benefitValue: `${val} ${matched.rewardType}`,
+          active: true
         };
-        if (matched.rewardType === 'GB') bon.gb += val;
-        if (matched.rewardType === 'MIN') bon.minutes += val;
-        if (matched.rewardType === 'SMS') bon.sms += val;
-        uLines[lIdx].topupBonuses = bon;
-        users[uIdx].simLines = uLines;
-        writeLs('forest_users_v1', users);
+        const currentPromos = getUserPromotions(user);
+        currentPromos.unshift(promoEntry);
+        setUserPromotions(user, currentPromos);
 
         const replyRec = {
           id: `sp_in_${Date.now() + 1}`,
           fromPhone: 'FOREST Mobile',
           senderName: 'FOREST Mobile',
           toPhone: line?.phone || senderDigits,
-          text: `[SMS specjalny ${targetNum}] Dopisano bonus: ${val} ${matched.rewardType} (${matched.label || 'Reguła sieci'}).`,
+          text: `[SMS specjalny ${targetNum}] Aktywowano bonus: ${val} ${matched.rewardType} (${matched.label || 'Reguła sieci'}).`,
           isRcs: false,
           isNetworkBroadcast: true,
           createdAtMs: Date.now() + 1
         };
         msgs.push(replyRec);
         replicateMessageDoc(replyRec);
-        if (fb) fb.textContent = `Wysłano SMS na ${targetNum}. Dopisano bonus: ${val} ${matched.rewardType} (rozliczenie: ${charge.sourceLabel}).`;
+        if (fb) fb.textContent = `Wysłano SMS na ${targetNum}. Aktywowano bonus: ${val} ${matched.rewardType} (rozliczenie: ${charge.sourceLabel}).`;
       } else if (fb) {
         fb.textContent = `Wysłano SMS na ${targetNum} (brak pasującej reguły bonusowej dla tego numeru/treści; rozliczenie: ${charge.sourceLabel}).`;
       }
@@ -1095,6 +1477,8 @@
       if (typeof window.__forestReloadMessagesCache === 'function') window.__forestReloadMessagesCache(msgs);
       if (fb) fb.classList.remove('hidden');
       renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
+      renderPromotionsTabPanel();
       injectNetworkBroadcastThreadInDom();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
       e.target.reset();
@@ -1164,6 +1548,7 @@
       });
     }
 
+    injectPromotionsTab();
     injectVoiceCallsTab();
 
     const messagesTab = document.getElementById('tab-messages');
@@ -1425,11 +1810,11 @@
       <form id="admin-special-sms-form" class="forest-card rounded-3xl p-6 space-y-4">
         <div>
           <h2 class="text-xl font-bold text-white">Reguły SMS specjalnych i kodów bonusowych</h2>
-          <p class="text-xs text-neutral-400 mt-1">Zarządzaj numerami specjalnymi i treściami. Klient wpisuje numer i treść samodzielnie (bez gotowych przycisków).</p>
+          <p class="text-xs text-neutral-400 mt-1">Zarządzaj numerami specjalnymi i treściami. Klient wpisuje numer i treść samodzielnie.</p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          <input type="text" id="rule-number" required placeholder="Numer (np. 8010)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white font-mono">
-          <input type="text" id="rule-keyword" required placeholder="Treść SMS (np. BONUS)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="text" id="rule-number" required placeholder="Numer specjalny" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white font-mono">
+          <input type="text" id="rule-keyword" required placeholder="Treść SMS" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
           <select id="rule-scope" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
             <option value="ALL">ALL (wszyscy)</option>
             <option value="PREPAID">PREPAID (na kartę)</option>
@@ -1441,7 +1826,7 @@
             <option value="MIN">Bonus minuty</option>
             <option value="SMS">Bonus SMS/MMS</option>
           </select>
-          <input type="number" step="any" min="0.1" id="rule-reward-val" required placeholder="Wartość (np. 10)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="number" step="any" min="0.1" id="rule-reward-val" required placeholder="Wartość" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <input type="text" id="rule-specific-numbers" placeholder="Konkretne numery (dla SPECIFIC, po przecinku)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
@@ -1749,6 +2134,7 @@
       fileInput.value = '';
       if (nameSpan) { nameSpan.textContent = 'Plik'; nameSpan.classList.add('hidden'); }
       renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
       if (typeof window.renderMessagesTab === 'function') window.renderMessagesTab();
     }, true);
   }
@@ -1759,7 +2145,7 @@
     computeAccountSummary, getAdvisors, syncAdvisorsToUsers,
     moveThreadToTrash, replicateConfigDoc, replicateMessageDoc,
     getSpecialSmsRules, setSpecialSmsRules, getCallLogs,
-    formatCallSourceLabel,
+    formatCallSourceLabel, getUserPromotions, setUserPromotions, disableUserPromotion,
     hydrateFromFirestore
   };
 
@@ -1795,7 +2181,10 @@
     injectAdminExtensions();
     hookAttachments();
     installExtensionsMessagesHook();
+    cleanupDuplicateSummariesInDom();
     renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
+    renderPromotionsTabPanel();
     renderVoiceCallsPanel();
     renderSpecialSmsClientBox();
     renderTrashPanel();
@@ -1807,7 +2196,10 @@
   else boot();
   setInterval(() => {
     installExtensionsMessagesHook();
+    cleanupDuplicateSummariesInDom();
     renderAccountSummaryWidget();
+    syncAccordionLineUsageInDom();
+    renderPromotionsTabPanel();
     injectNetworkBroadcastThreadInDom();
     removeTrashedThreadNodesFromDom();
   }, 2500);
@@ -1905,7 +2297,7 @@
       <form id="admin-carrier-form" class="forest-card rounded-3xl p-6 space-y-4">
         <h2 class="text-xl font-bold text-white">Przewoźnicy — dostawa fizycznych kart SIM</h2>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <input type="text" id="carrier-name" required placeholder="Nazwa przewoźnika (np. Orlen Paczka)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <input type="text" id="carrier-name" required placeholder="Nazwa przewoźnika" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
           <input type="number" step="0.01" min="0" id="carrier-price" value="0" placeholder="Koszt (zł)" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
           <input type="text" id="carrier-eta" value="1-2 dni robocze" placeholder="Czas dostawy" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
         </div>
@@ -2008,7 +2400,6 @@
       }
     }
   }
-
 
   function injectSummaryIcons() {
     const summary = document.querySelector('#panel-klienta [id*="podsum"], #panel-klienta .summary, #panel-klienta .space-y-2');

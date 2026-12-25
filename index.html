@@ -1292,7 +1292,7 @@
         function readJson(key, fallback) {
             if (LARGE_STORAGE_KEYS.has(key)) {
                 try {
-                    const ls = (__memStore.has(key) ? JSON.stringify(__memStore.get(key)) : null);
+                    const ls = localStorage.getItem(key);
                     if (ls) return JSON.parse(ls);
                 } catch (_) {}
             }
@@ -1301,7 +1301,7 @@
         function writeJson(key, val, maxAgeSeconds = 60 * 60 * 24 * 30) {
             const str = JSON.stringify(val);
             if (LARGE_STORAGE_KEYS.has(key)) {
-                __memStore.set(key, val);
+                try { localStorage.setItem(key, str); } catch (_) {}
                 try {
                     if (str.length < 3200) setCookie(key, str, maxAgeSeconds);
                     else deleteCookie(key);
@@ -1378,7 +1378,10 @@
         let ussdVouchers = readJson(VOUCHERS_KEY, []);
         const defaultFooterData = { year: String(new Date().getFullYear() || 2026), text: 'FOREST Mobile. Wszelkie prawa zastrzeżone.', extra: '' };
         let footerData = (() => {
-            
+            try {
+                const rawLs = localStorage.getItem(FOOTER_KEY);
+                if (rawLs) return { ...defaultFooterData, ...JSON.parse(rawLs) };
+            } catch (_) {}
             return { ...defaultFooterData, ...readJson(FOOTER_KEY, defaultFooterData) };
         })();
         let invoicesData = readJson(INVOICES_KEY, []);
@@ -2708,7 +2711,6 @@
                 const idx = Number(btn.dataset.ussdDel);
                 const removed = ussdCodes[idx];
                 ussdCodes.splice(idx, 1);
-                if (removed?.id) { try { await deleteDoc(doc(db, 'forest_ussd', String(removed.id))); } catch (_) {} }
                 if (removed && document.getElementById('ussd-edit-id')?.value === String(removed.id)) resetUssdForm();
                 await saveUssdCodes(); renderAdminUssdEditor(); renderPortal();
             }));
@@ -2923,20 +2925,7 @@ Status: ${inv.status}
                 document.getElementById('admin-client-feedback')?.classList.add('hidden');
                 document.getElementById('admin-client-form-title').textContent = `Modyfikacja klienta: ${c.name}`;
             }));
-            list.querySelectorAll('[data-client-del]').forEach(btn => btn.addEventListener('click', async () => {
-                const targetId = String(btn.dataset.clientDel || '');
-                setUsers(getUsers().filter(u => String(u.id) !== targetId));
-                try { await deleteDoc(doc(db, 'forest_users', targetId)); } catch (_) {}
-                if (window.ForestMobileExtensions?.deleteFirestoreUserDoc) {
-                    await window.ForestMobileExtensions.deleteFirestoreUserDoc(targetId);
-                }
-                const curSess = getSession();
-                if (curSess && String(curSess.userId) === targetId) {
-                    clearSession();
-                }
-                renderAdminClientsList();
-                renderPortal();
-            }));
+            list.querySelectorAll('[data-client-del]').forEach(btn => btn.addEventListener('click', async () => { setUsers(getUsers().filter(u => String(u.id) !== String(btn.dataset.clientDel))); renderAdminClientsList(); }));
         }
 
         document.getElementById('admin-client-form')?.addEventListener('submit', async (e) => {
@@ -3349,7 +3338,7 @@ function buildServicesSummaryHtml(lines, promos) {
         document.getElementById('admin-footer-reset-btn')?.addEventListener('click', async () => {
             if (!isCurrentUserAdmin()) return;
             footerData = { ...defaultFooterData };
-            __memStore.set(FOOTER_KEY, footerData);
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
             writeJson(FOOTER_KEY, footerData);
             try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
             renderAdminFooterEditor();
@@ -3361,7 +3350,7 @@ function buildServicesSummaryHtml(lines, promos) {
                 text: (document.getElementById('admin-footer-text')?.value || '').trim() || 'FOREST Mobile. Wszelkie prawa zastrzeżone.',
                 extra: (document.getElementById('admin-footer-extra')?.value || '').trim()
             };
-            __memStore.set(FOOTER_KEY, footerData);
+            try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {}
             writeJson(FOOTER_KEY, footerData);
             try { await setDoc(doc(db, 'forest_config', 'footer'), { ...footerData, updatedAt: serverTimestamp() }); } catch (_) {}
             applyFooterToDom();
@@ -3384,7 +3373,7 @@ function buildServicesSummaryHtml(lines, promos) {
                 if (ussdSnap.exists() && Array.isArray(ussdSnap.data().items)) { ussdCodes = ussdSnap.data().items; writeJson(USSD_KEY, ussdCodes); }
                 if (vouchersSnap.exists() && Array.isArray(vouchersSnap.data().items)) { ussdVouchers = vouchersSnap.data().items; writeJson(VOUCHERS_KEY, ussdVouchers); }
                 if (invoicesSnap.exists() && Array.isArray(invoicesSnap.data().items)) { invoicesData = invoicesSnap.data().items; writeJson(INVOICES_KEY, invoicesData); }
-                if (footerSnap.exists()) { const d = footerSnap.data(); footerData = { year: d.year || defaultFooterData.year, text: d.text || defaultFooterData.text, extra: d.extra || '' }; __memStore.set(FOOTER_KEY, footerData); writeJson(FOOTER_KEY, footerData); }
+                if (footerSnap.exists()) { const d = footerSnap.data(); footerData = { year: d.year || defaultFooterData.year, text: d.text || defaultFooterData.text, extra: d.extra || '' }; try { localStorage.setItem(FOOTER_KEY, JSON.stringify(footerData)); } catch (_) {} writeJson(FOOTER_KEY, footerData); }
                 if (bootSnap.exists() && bootSnap.data().completed) { bootstrapDone = true; setCookie(BOOTSTRAP_KEY, '1'); }
             } catch (_) {}
             try {

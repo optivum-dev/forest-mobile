@@ -31,13 +31,16 @@
     trashAutoDeleteDays: TRASH_TTL_DAYS
   };
 
-  const __forestMem = new Map();
   function readLs(key, fallback) {
-    if (__forestMem.has(key)) return __forestMem.get(key);
-    return fallback;
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+      return fallback;
+    }
   }
   function writeLs(key, val) {
-    __forestMem.set(key, val);
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
   }
 
   function normDigits(v) { return String(v || '').replace(/\D+/g, ''); }
@@ -56,7 +59,7 @@
 
   function getSessionUser() {
     try {
-      const rawLs = __forestMem.has('forest_session_v1') ? JSON.stringify(__forestMem.get('forest_session_v1')) : null;
+      const rawLs = localStorage.getItem('forest_session_v1');
       let sess = rawLs ? JSON.parse(rawLs) : null;
       if (!sess) {
         const c = document.cookie.split('; ').find(p => p.startsWith('forest_session_v1='));
@@ -908,7 +911,7 @@
         const curSession = readLs('forest_session_v1', null) || readLs('forest_current_user_v1', null);
         if (curSession && String(curSession.id) === String(updatedUser.id)) {
           const mergedSession = Object.assign({}, curSession, { simLines: updatedUser.simLines, balance: updatedUser.balance });
-          __forestMem.set('forest_session_v1', mergedSession);
+          try { localStorage.setItem('forest_session_v1', JSON.stringify(mergedSession)); } catch (_) {}
         }
         replicateUserDoc(updatedUser);
       }
@@ -2509,7 +2512,6 @@
         const removed = advisors[idx];
         advisors.splice(idx, 1);
         setAdvisors(advisors);
-      if (removed) { const users = readLs('forest_users_v1', []).filter(u => String(u.id) !== String(removed.id)); writeLs('forest_users_v1', users); deleteFirestoreUserDoc(removed.id); }
         if (removed) {
           const users = readLs('forest_users_v1', []).filter(u => String(u.id) !== String(removed.id));
           writeLs('forest_users_v1', users);
@@ -2728,15 +2730,14 @@
   const FB_CARRIERS_DOC = 'https://firestore.googleapis.com/v1/projects/plan-lekcji-67743/databases/(default)/documents/forest_config/carriers';
 
   function loadJson(key, fallback) {
-    const v = __forestMem.get(key);
-    return Array.isArray(v) ? v : fallback;
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : fallback; }
+    catch (_) { return fallback; }
   }
   function saveJson(key, val) {
-    __forestMem.set(key, val);
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
     if (key === CARRIERS_KEY && Array.isArray(val) && window.ForestMobileExtensions?.replicateConfigDoc) {
       window.ForestMobileExtensions.replicateConfigDoc('carriers', { items: val });
     }
-  }
   }
 
   function decodeFsVal(v) {
@@ -2761,7 +2762,7 @@
       const doc = await res.json();
       const items = decodeFsVal(doc?.fields?.items);
       if (Array.isArray(items)) {
-        __forestMem.set(CARRIERS_KEY, items);
+        try { localStorage.setItem(CARRIERS_KEY, JSON.stringify(items)); } catch (_) {}
         if (typeof window.__forestRenderCarriersFromFirestore === 'function') {
           window.__forestRenderCarriersFromFirestore();
         }

@@ -445,6 +445,7 @@
             </div>
 
             <div id="tab-services" class="portal-pane space-y-6"></div>
+            <div id="forest-client-sim-actions-card" class="space-y-4"></div>
 
             <!-- ZAKŁADKA SMS/MMS + CZATY RCS -->
             <div id="tab-messages" class="portal-pane hidden space-y-4">
@@ -676,6 +677,15 @@
             </div>
 
             <div id="admin-orders" class="admin-pane space-y-4">
+<div class="mt-6 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+    <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-bold text-white">Wnioski SIM / eSIM i MNP (ręczne nadawanie numeru i podgląd)</h3>
+        <span class="text-[11px] text-neutral-400">Wymagany ręczny numer przy wymianie SIM</span>
+    </div>
+    <div id="admin-sim-requests-list" class="space-y-3"></div>
+    <div id="admin-mnp-details-list" class="space-y-3"></div>
+</div>
+
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-xl font-bold">Zamówienia kart SIM i eSIM</h2>
@@ -687,7 +697,23 @@
             </div>
 
             <div id="admin-mnp" class="admin-pane hidden space-y-4">
-                <h2 class="text-xl font-bold">Wnioski o przeniesienie numeru (MNP)</h2>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-bold">Wnioski o przeniesienie numeru (MNP)</h2>
+                        <p class="text-xs text-neutral-400 mt-0.5">Szczegółowe dane wniosków MNP: numer, dawca, tryb, PESEL/NIP, dokument, status i obsługa.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <input type="search" id="admin-mnp-search" placeholder="Szukaj po numerze, kliencie lub operatorze..." class="px-3.5 py-2 rounded-xl bg-black border border-white/15 text-white w-64">
+                        <select id="admin-mnp-filter-status" class="px-3 py-2 rounded-xl bg-black border border-white/15 text-white">
+                            <option value="ALL">Wszystkie statusy</option>
+                            <option value="W toku">W toku</option>
+                            <option value="W trakcie weryfikacji MNP">W trakcie weryfikacji MNP</option>
+                            <option value="Zatwierdzony">Zatwierdzony</option>
+                            <option value="Odrzucony">Odrzucony</option>
+                        </select>
+                        <button type="button" id="admin-mnp-refresh-btn" class="px-4 py-2 rounded-xl border border-white/15 font-semibold hover:bg-white/10">Odśwież MNP</button>
+                    </div>
+                </div>
                 <div id="admin-mnp-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
 
@@ -997,6 +1023,11 @@
             </button>
 
             <form id="admin-client-form" class="space-y-4">
+<div class="space-y-1.5">
+    <label for="client-contact-email" class="block text-xs font-medium text-neutral-300">Adres e-mail do kontaktu <span class="text-rose-400">*</span></label>
+    <input type="email" id="client-contact-email" name="clientContactEmail" required placeholder="np. klient@domena.pl" class="w-full px-4 py-2.5 rounded-xl bg-black border border-white/15 text-sm text-white">
+</div>
+
                 <div class="flex flex-wrap items-center justify-between gap-2 pr-10">
                     <div>
                         <h2 id="admin-client-form-title" class="text-xl font-bold">Dodaj klienta do sieci</h2>
@@ -2476,7 +2507,70 @@
             } catch (_) {}
             renderAdminOrdersList();
             const mnpEl = document.getElementById('admin-mnp-list');
-            if (mnpEl) mnpEl.innerHTML = adminMnpCache.length ? adminMnpCache.map(m => `<div class="p-4 rounded-2xl bg-black border border-white/15 text-xs space-y-1"><div class="flex justify-between"><span class="font-bold text-white">Numer: ${escapeHtml(m.mnpNumber || '')}</span><span class="px-2.5 py-0.5 rounded-full bg-white/10 font-semibold">${escapeHtml(m.status || 'W toku')}</span></div><div class="text-neutral-300">${escapeHtml(m.fullname || '')} · ${escapeHtml(m.mnpOperator || '')}</div><div class="text-neutral-400">Tryb: ${escapeHtml(m.mnpMode || '—')} · Tel: ${escapeHtml(m.phone || '—')}</div></div>`).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400">Brak wniosków MNP.</div>';
+            const mnpSearch = (document.getElementById('admin-mnp-search')?.value || '').trim().toLowerCase();
+            const mnpStatusFilter = document.getElementById('admin-mnp-filter-status')?.value || 'ALL';
+            const filteredMnp = adminMnpCache.filter(m => {
+                const st = String(m.status || 'W toku');
+                if (mnpStatusFilter !== 'ALL' && st !== mnpStatusFilter) return false;
+                if (!mnpSearch) return true;
+                const hay = `${m.mnpNumber || ''} ${m.fullname || ''} ${m.mnpOperator || ''} ${m.phone || ''} ${m.email || ''} ${m.pesel || ''} ${m.nip || ''} ${m.docNumber || ''}`.toLowerCase();
+                return hay.includes(mnpSearch);
+            });
+            if (mnpEl) {
+                mnpEl.innerHTML = filteredMnp.length ? filteredMnp.map((m) => {
+                    const st = m.status || 'W toku';
+                    const statuses = ['W toku', 'W trakcie weryfikacji MNP', 'Zatwierdzony', 'Odrzucony'];
+                    const opts = statuses.map(s => `<option value="${escapeHtml(s)}" ${st === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+                    return `
+                        <article class="p-5 rounded-3xl bg-black border border-white/15 text-xs space-y-3" data-mnp-id="${escapeHtml(m.id || '')}">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-[11px] uppercase tracking-wider text-neutral-400">Wniosek MNP · ${escapeHtml(formatOrderDate(m.createdAt || m.createdAtMs))}</div>
+                                    <h3 class="text-base font-bold text-white font-mono mt-0.5">${escapeHtml(m.mnpNumber || '—')}</h3>
+                                </div>
+                                <span class="px-3 py-1 rounded-full bg-white/10 text-white font-semibold">${escapeHtml(st)}</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3.5 rounded-2xl bg-[#0e0e0e] border border-white/10">
+                                <div><span class="text-neutral-400">Wnioskodawca:</span> <strong class="text-white">${escapeHtml(m.fullname || '—')}</strong></div>
+                                <div><span class="text-neutral-400">Dawca (operator):</span> <strong class="text-emerald-300">${escapeHtml(m.mnpOperator || '—')}</strong></div>
+                                <div><span class="text-neutral-400">Telefon kontaktowy:</span> <span class="text-white font-mono">${escapeHtml(m.phone || '—')}</span></div>
+                                <div><span class="text-neutral-400">E-mail:</span> <span class="text-white">${escapeHtml(m.email || '—')}</span></div>
+                                <div><span class="text-neutral-400">PESEL / NIP:</span> <span class="text-white font-mono">${escapeHtml(m.pesel || m.nip || '—')}</span></div>
+                                <div><span class="text-neutral-400">Dokument:</span> <span class="text-white">${escapeHtml(m.docType || m.documentType || '—')} ${escapeHtml(m.docNumber || m.documentNumber || '')}</span></div>
+                                <div class="sm:col-span-2"><span class="text-neutral-400">Tryb przeniesienia:</span> <span class="text-white">${escapeHtml(m.mnpMode || '—')}</span></div>
+                                ${m.offers ? `<div class="sm:col-span-2"><span class="text-neutral-400">Wybrane oferty:</span> <span class="text-neutral-200">${escapeHtml(Array.isArray(m.offers) ? m.offers.join(', ') : String(m.offers))}</span></div>` : ''}
+                                ${m.adminNote ? `<div class="sm:col-span-2"><span class="text-neutral-400">Notatka:</span> <span class="text-amber-200">${escapeHtml(m.adminNote)}</span></div>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <select data-mnp-status-id="${escapeHtml(m.id || '')}" class="px-3 py-1.5 rounded-xl bg-[#0e0e0e] border border-white/20 text-white text-xs font-semibold">${opts}</select>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" data-mnp-approve-id="${escapeHtml(m.id || '')}" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold">Zatwierdź</button>
+                                    <button type="button" data-mnp-reject-id="${escapeHtml(m.id || '')}" class="px-3 py-1.5 rounded-lg border border-amber-400/40 text-amber-200 font-semibold">Odrzuć</button>
+                                    <button type="button" data-mnp-del-id="${escapeHtml(m.id || '')}" class="px-3 py-1.5 rounded-lg border border-rose-400/40 text-rose-200 font-semibold">Usuń</button>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }).join('') : '<div class="p-4 rounded-2xl bg-black border border-white/10 text-xs text-neutral-400 col-span-full">Brak wniosków MNP spełniających kryteria.</div>';
+
+                const updateMnpStatus = async (mnpId, newStatus) => {
+                    if (!mnpId) return;
+                    const item = adminMnpCache.find(x => String(x.id) === String(mnpId));
+                    if (item) item.status = newStatus;
+                    try { await setDoc(doc(db, 'forest_mnp_requests', String(mnpId)), { status: newStatus, updatedAt: serverTimestamp() }, { merge: true }); } catch (_) {}
+                    loadAdminCollections();
+                };
+                mnpEl.querySelectorAll('[data-mnp-status-id]').forEach(sel => sel.addEventListener('change', () => updateMnpStatus(sel.dataset.mnpStatusId, sel.value)));
+                mnpEl.querySelectorAll('[data-mnp-approve-id]').forEach(btn => btn.addEventListener('click', () => updateMnpStatus(btn.dataset.mnpApproveId, 'Zatwierdzony')));
+                mnpEl.querySelectorAll('[data-mnp-reject-id]').forEach(btn => btn.addEventListener('click', () => updateMnpStatus(btn.dataset.mnpRejectId, 'Odrzucony')));
+                mnpEl.querySelectorAll('[data-mnp-del-id]').forEach(btn => btn.addEventListener('click', async () => {
+                    const mnpId = btn.dataset.mnpDelId;
+                    if (!mnpId) return;
+                    try { await deleteDoc(doc(db, 'forest_mnp_requests', String(mnpId))); } catch (_) {}
+                    adminMnpCache = adminMnpCache.filter(x => String(x.id) !== String(mnpId));
+                    loadAdminCollections();
+                }));
+            }
         }
         document.getElementById('refresh-admin-data')?.addEventListener('click', loadAdminCollections);
 
@@ -2913,7 +3007,8 @@ Status: ${inv.status}
             list.querySelectorAll('[data-client-edit]').forEach(btn => btn.addEventListener('click', () => {
                 const c = getUsers().find(u => String(u.id) === String(btn.dataset.clientEdit)); if (!c) return;
                 openAddClientModal(false);
-                document.getElementById('client-edit-id').value = c.id; document.getElementById('client-fullname').value = c.name || ''; document.getElementById('client-pesel').value = c.pesel || '';
+                document.getElementById('client-edit-id').value = c.id;
+                const emailInp = document.getElementById('client-contact-email'); if (emailInp) emailInp.value = c.email || c.contactEmail || ''; document.getElementById('client-fullname').value = c.name || ''; document.getElementById('client-pesel').value = c.pesel || '';
                 document.getElementById('client-gender').value = c.gender || 'Kobieta'; document.getElementById('client-birthdate').value = c.birthDate || ''; document.getElementById('client-address').value = c.address || '';
                 document.getElementById('client-login-phone').value = c.phone || ''; document.getElementById('client-password').value = c.password || '';
                 const fallbackTariff = c.packageName || 'Abonament — Forest 5G';
@@ -2955,7 +3050,8 @@ Status: ${inv.status}
             const packageName = simLines[0]?.tariffName || 'Abonament — Forest 5G';
             const cardType = simLines[0]?.cardType || 'eSIM';
             const assignedNumbers = simLines.map(l => l.phone);
-            const record = { id, name, login: normalizePhone(phone), email: existing?.email || '', phone, phoneDigits: normalizePhone(phone), password, role: 'CLIENT', pesel, gender, birthDate, address, assignedNumbers, simLines, packageName, cardType, ussdPromotions: existing?.ussdPromotions || [], topupHistory: existing?.topupHistory || [] };
+            const contactEmail = (document.getElementById('client-contact-email')?.value || '').trim() || (existing?.email || '');
+            const record = { id, name, login: normalizePhone(phone), email: contactEmail, contactEmail, phone, phoneDigits: normalizePhone(phone), password, role: 'CLIENT', pesel, gender, birthDate, address, assignedNumbers, simLines, packageName, cardType, ussdPromotions: existing?.ussdPromotions || [], topupHistory: existing?.topupHistory || [] };
             const idx = users.findIndex(u => String(u.id) === String(id)); if (idx >= 0) users[idx] = record; else users.push(record);
             setUsers(users); try { await setDoc(doc(db, 'forest_users', id), { ...record, updatedAt: serverTimestamp() }, { merge: true }); } catch (_) {}
             document.getElementById('client-assigned-numbers').value = '';
@@ -3504,6 +3600,69 @@ function buildServicesSummaryHtml(lines, promos) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
+</script>
+
+
+<script>
+(function () {
+  function esc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function enforceContactEmailInModal() {
+    const modal = document.getElementById('add-client-modal');
+    const inp = document.getElementById('client-contact-email');
+    if (!modal || !inp) return;
+    const form = modal.querySelector('form');
+    if (form && !form.dataset.contactEmailBound) {
+      form.dataset.contactEmailBound = '1';
+      form.addEventListener('submit', (e) => {
+        const val = (inp.value || '').trim();
+        if (!val || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          inp.focus();
+          alert('Podaj poprawny adres e-mail do kontaktu klienta.');
+        }
+      }, true);
+    }
+  }
+
+  function renderAdminMnpDetails(requests) {
+    const box = document.getElementById('admin-mnp-details-list');
+    if (!box) return;
+    const list = Array.isArray(requests) ? requests : [];
+    if (!list.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = list.map((r) => {
+      const d = r.details || {};
+      return `
+        <div class="p-3.5 rounded-xl bg-black/50 border border-white/10 text-xs text-neutral-200 space-y-1">
+          <div class="font-semibold text-white">Wniosek MNP: ${esc(r.phone || r.number || '-')} (${esc(r.status || 'PENDING')})</div>
+          <div>Tryb przeniesienia: <strong>${esc(d.transferMode || d.mode || '-')}</strong></div>
+          <div>Adres: <strong>${esc(d.address || '-')}</strong></div>
+          <div>Dokument: <strong>${esc(d.document || d.docType || '-')} ${esc(d.documentNumber || d.docNumber || '')}</strong></div>
+          <div>EPU: <strong>${esc(d.epu || '-')}</strong></div>
+          <div>Uwagi: <strong>${esc(d.notes || d.remarks || '-')}</strong></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.ForestClientExtensionsUI = {
+    renderAdminMnpDetails,
+    enforceContactEmailInModal
+  };
+
+  document.addEventListener('DOMContentLoaded', enforceContactEmailInModal);
+})();
 </script>
 
 </body>

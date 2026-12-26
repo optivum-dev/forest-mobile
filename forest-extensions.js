@@ -664,11 +664,17 @@
         if (allow.internet?.mode === 'unlimited' && !dis.internet) unlimitedLines++;
         else if (allow.internet?.mode === 'custom') packageGb += allow.internet.unit === 'MB' ? (Number(allow.internet.value || 0) / 1024) : Number(allow.internet.value || 0);
 
-        if (allow.minutes?.mode === 'unlimited' && !dis.minutes) unlimitedMinutesLines++;
-        else if (allow.minutes?.mode === 'custom') packageMinutes += Number(allow.minutes.value || 0);
+        if (allow.minutes?.mode === 'unlimited' && !dis.minutes) {
+          unlimitedMinutesLines++;
+          packageMinutes += 0;
+        } else if (allow.minutes?.mode === 'custom') {
+          packageMinutes += Number(allow.minutes.value || 0);
+        }
 
         if (allow.sms?.mode === 'unlimited' && !dis.sms) unlimitedSmsLines++;
         else if (allow.sms?.mode === 'custom') packageSms += Number(allow.sms.value || 0);
+      } else {
+        if (!dis.minutes && !isPrepaidLine(line)) unlimitedMinutesLines++;
       }
 
       const roamText = String(foundPlan?.roam || foundPlan?.packageInfo?.roam || '');
@@ -724,7 +730,9 @@
       packageMinutes,
       bonusMinutes: totalBonusMinutes,
       minutesUsed: Math.round(minutesUsed * 100) / 100,
-      totalMinutes: Math.max(0, Math.round((packageMinutes + totalBonusMinutes - minutesUsed) * 100) / 100),
+      totalMinutes: (unlimitedMinutesLines > 0 && packageMinutes === 0)
+        ? Math.max(0, Math.round(totalBonusMinutes * 100) / 100)
+        : Math.max(0, Math.round((packageMinutes + totalBonusMinutes - minutesUsed) * 100) / 100),
       unlimitedMinutesLines,
       unlimitedSmsLines,
       packageSms,
@@ -2973,4 +2981,755 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
   setInterval(injectSummaryIcons, 2500);
+})();
+
+(function () {
+  function normalizePhone(val) {
+    return String(val || '').replace(/\D+/g, '').replace(/^48(?=\d{9}$)/, '');
+  }
+  function isValidMobile(val) {
+    return /^\d{9}$/.test(normalizePhone(val));
+  }
+  function escapeHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  function buildManualEmailDraft(req, manualPhone) {
+    const type = req?.type || '';
+    const to = req?.contactEmail || req?.email || '';
+    const oldPhone = req?.currentPhone || req?.phone || '';
+    const subject = type === 'SIM_TO_ESIM'
+      ? `FOREST Mobile — zatwierdzenie wniosku SIM -> eSIM (${oldPhone || 'numer'})`
+      : `FOREST Mobile — wymiana SIM na nowy numer (${manualPhone || 'oczekuje na nadanie'})`;
+    const body = type === 'SIM_TO_ESIM'
+      ? `Dzień dobry,\n\nTwój wniosek o zmianę karty SIM na eSIM dla numeru ${oldPhone || '-'} został zatwierdzony.\n\nPozdrawiamy,\nFOREST Mobile`
+      : `Dzień dobry,\n\nTwój wniosek o rezygnację z numeru ${oldPhone || '-'} i wymianę karty SIM na nowy numer (${manualPhone || '-'}) został zatwierdzony.\n\nPozdrawiamy,\nFOREST Mobile`;
+    return {
+      to,
+      subject,
+      body,
+      mailto: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    };
+  }
+
+  function renderAdminSimRequests(requests, handlers) {
+    const container = document.getElementById('admin-sim-requests-list');
+    if (!container) return;
+    const list = Array.isArray(requests) ? requests : [];
+    if (!list.length) {
+      container.innerHTML = '<div class="text-xs text-neutral-400">Brak wniosków SIM / eSIM.</div>';
+      return;
+    }
+    container.innerHTML = list.map((req) => {
+      const id = escapeHtml(req.id || '');
+      const type = req.type || 'NEW_NUMBER_SIM_REPLACEMENT';
+      const isNewNum = type === 'NEW_NUMBER_SIM_REPLACEMENT';
+      const isApproved = req.status === 'APPROVED';
+      const draft = buildManualEmailDraft(req, req.assignedPhone || '');
+      return `
+        <div class="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3" data-sim-req-id="${id}">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-white">${escapeHtml(isNewNum ? 'Wymiana SIM (rezygnacja → nowy numer)' : 'Zmiana SIM Standard → eSIM')}</span>
+            <span class="px-2.5 py-0.5 rounded-full font-bold ${isApproved ? 'bg-emerald-400 text-black' : 'bg-white/10 text-amber-200'}">${escapeHtml(req.status || 'PENDING')}</span>
+          </div>
+          <div class="text-xs text-neutral-300 space-y-1">
+            <div>Klient: <strong>${escapeHtml(req.clientName || req.login || '-')}</strong> (${escapeHtml(req.contactEmail || req.email || 'brak e-maila')})</div>
+            <div>Obecny numer: <span class="font-mono text-white">${escapeHtml(req.currentPhone || req.phone || '-')}</span></div>
+            ${req.previousPhone ? `<div>Poprzedni numer: <span class="font-mono text-neutral-400">${escapeHtml(req.previousPhone)}</span></div>` : ''}
+            ${req.assignedPhone ? `<div>Nadany numer: <span class="font-mono text-emerald-300">${escapeHtml(req.assignedPhone)}</span></div>` : ''}
+            <div>E-mail: <strong>${req.emailNotified ? 'Oznaczono jako wysłany' : 'Do ręcznej wysyłki'}</strong></div>
+          </div>
+          ${isNewNum && !isApproved ? `
+            <div class="space-y-1">
+              <label class="block text-[11px] text-neutral-300">Numer nadawany ręcznie przez administratora (wymagany, brak automatycznego przydziału)</label>
+              <input type="tel" class="admin-manual-phone-input w-full px-3 py-2 rounded-xl bg-[#0e0e0e] border border-white/15 text-xs text-white font-mono"
+                     data-req-id="${id}" value="${escapeHtml(req.assignedPhone || '')}" placeholder="np. 501 234 567" required>
+            </div>
+          ` : ''}
+          <div class="flex flex-wrap gap-2">
+            ${!isApproved ? `<button type="button" class="admin-approve-sim-btn px-3.5 py-2 rounded-xl bg-white text-black text-xs font-semibold" data-req-id="${id}">Zatwierdź i wykonaj</button>` : ''}
+            <button type="button" class="admin-copy-email-btn px-3.5 py-2 rounded-xl border border-white/15 text-xs text-white" data-req-id="${id}">Kopiuj treść e-maila</button>
+            <a class="px-3.5 py-2 rounded-xl border border-white/15 text-xs text-neutral-200" href="${escapeHtml(draft.mailto)}">Otwórz pocztę</a>
+            <button type="button" class="admin-mark-notified-btn px-3.5 py-2 rounded-xl border border-emerald-500/40 text-xs text-emerald-300" data-req-id="${id}">Oznacz jako wysłano</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.admin-approve-sim-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const reqId = btn.getAttribute('data-req-id');
+        const req = list.find((r) => String(r.id) === String(reqId));
+        if (!req) return;
+        let assignedPhone = req.currentPhone || req.phone || '';
+        if (req.type === 'NEW_NUMBER_SIM_REPLACEMENT') {
+          const input = container.querySelector(`.admin-manual-phone-input[data-req-id="${CSS.escape(String(reqId))}"]`);
+          const raw = normalizePhone(input ? input.value : '');
+          if (!isValidMobile(raw)) {
+            if (input) input.focus();
+            alert('Wpisz poprawny 9-cyfrowy numer nadawany ręcznie przed zatwierdzeniem.');
+            return;
+          }
+          assignedPhone = raw;
+        }
+        const updated = {
+          ...req,
+          status: 'APPROVED',
+          approvedAtMs: Date.now(),
+          previousPhone: req.currentPhone || req.phone || '',
+          assignedPhone,
+          cardType: req.type === 'SIM_TO_ESIM' ? 'eSIM' : (req.cardType || 'SIM')
+        };
+        if (typeof handlers?.onApprove === 'function') handlers.onApprove(updated);
+      });
+    });
+
+    container.querySelectorAll('.admin-copy-email-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const reqId = btn.getAttribute('data-req-id');
+        const req = list.find((r) => String(r.id) === String(reqId));
+        if (!req) return;
+        const input = container.querySelector(`.admin-manual-phone-input[data-req-id="${CSS.escape(String(reqId))}"]`);
+        const draft = buildManualEmailDraft(req, input ? normalizePhone(input.value) : (req.assignedPhone || ''));
+        const payload = `Do: ${draft.to}\nTemat: ${draft.subject}\n\n${draft.body}`;
+        try {
+          await navigator.clipboard.writeText(payload);
+          alert('Skopiowano treść e-maila.');
+        } catch {
+          prompt('Skopiuj treść e-maila:', payload);
+        }
+      });
+    });
+
+    container.querySelectorAll('.admin-mark-notified-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const reqId = btn.getAttribute('data-req-id');
+        if (typeof handlers?.onMarkNotified === 'function') {
+          handlers.onMarkNotified(reqId, { emailNotified: true, emailNotifiedAt: new Date().toISOString() });
+        }
+      });
+    });
+  }
+
+  window.ForestAdminSimRequests = {
+    renderAdminSimRequests,
+    buildManualEmailDraft,
+    normalizePhone,
+    isValidMobile
+  };
+})();
+
+(function () {
+  const SIM_REQ_KEY = 'forest_sim_requests_v1';
+  const FB_BASE = 'https://firestore.googleapis.com/v1/projects/plan-lekcji-67743/databases/(default)/documents';
+
+  function readLs(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v ?? fallback; } catch (_) { return fallback; }
+  }
+  function writeLs(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+  function normPhone(val) {
+    return String(val || '').replace(/\D+/g, '').replace(/^48(?=\d{9}$)/, '');
+  }
+  function isValidMobile(val) {
+    return /^\d{9}$/.test(normPhone(val));
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+  function toFsVal(val) {
+    if (val === null || val === undefined) return { nullValue: null };
+    if (typeof val === 'boolean') return { booleanValue: val };
+    if (typeof val === 'number') return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+    if (typeof val === 'string') return { stringValue: val };
+    if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsVal) } };
+    if (typeof val === 'object') {
+      const fields = {};
+      for (const [k, v] of Object.entries(val)) if (v !== undefined) fields[k] = toFsVal(v);
+      return { mapValue: { fields } };
+    }
+    return { stringValue: String(val) };
+  }
+  async function replicateSimRequest(req) {
+    if (!req || !req.id) return;
+    try {
+      const fields = {};
+      for (const [k, v] of Object.entries(req)) if (v !== undefined) fields[k] = toFsVal(v);
+      await fetch(`${FB_BASE}/forest_sim_requests/${encodeURIComponent(String(req.id))}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields })
+      });
+    } catch (_) {}
+  }
+  function fromFsVal(v) {
+    if (!v || typeof v !== 'object') return null;
+    if ('nullValue' in v) return null;
+    if ('booleanValue' in v) return Boolean(v.booleanValue);
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('stringValue' in v) return String(v.stringValue);
+    if ('arrayValue' in v) return (v.arrayValue?.values || []).map(fromFsVal);
+    if ('mapValue' in v) {
+      const o = {};
+      for (const [k, fv] of Object.entries(v.mapValue?.fields || {})) o[k] = fromFsVal(fv);
+      return o;
+    }
+    return null;
+  }
+  async function hydrateSimRequests() {
+    try {
+      const res = await fetch(`${FB_BASE}/forest_sim_requests?pageSize=200`);
+      if (!res.ok) return;
+      const json = await res.json();
+      const docs = Array.isArray(json?.documents) ? json.documents : [];
+      const cloud = docs.map(d => {
+        const id = String(d.name || '').split('/').pop();
+        const fields = d.fields || {};
+        const obj = { id };
+        for (const [k, fv] of Object.entries(fields)) obj[k] = fromFsVal(fv);
+        return obj;
+      });
+      const local = readLs(SIM_REQ_KEY, []);
+      const map = new Map();
+      for (const r of [...local, ...cloud]) if (r && r.id) map.set(String(r.id), r);
+      const merged = Array.from(map.values()).sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+      writeLs(SIM_REQ_KEY, merged);
+      renderClientSimRequestsPanel();
+      renderAdminSimRequestsWrapper();
+    } catch (_) {}
+  }
+  function getSessionUser() {
+    try {
+      const raw = localStorage.getItem('forest_session_v1');
+      const sess = raw ? JSON.parse(raw) : null;
+      const uid = sess?.userId || sess?.id;
+      if (!uid) return null;
+      const users = readLs('forest_users_v1', []);
+      return users.find(u => String(u.id) === String(uid)) || null;
+    } catch (_) { return null; }
+  }
+  function getUserLines(user) {
+    if (!user) return [];
+    if (Array.isArray(user.simLines) && user.simLines.length) return user.simLines;
+    if (Array.isArray(user.assignedNumbers) && user.assignedNumbers.length) {
+      return user.assignedNumbers.map(p => ({ phone: p, tariffName: user.packageName || '', cardType: user.cardType || 'SIM' }));
+    }
+    return user.phone ? [{ phone: user.phone, tariffName: user.packageName || '', cardType: user.cardType || 'SIM' }] : [];
+  }
+  function getSimRequests() {
+    const arr = readLs(SIM_REQ_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setSimRequests(arr) {
+    writeLs(SIM_REQ_KEY, arr);
+  }
+  function buildManualEmailDraft(req, manualPhone) {
+    const type = req?.type || '';
+    const to = req?.contactEmail || req?.email || '';
+    const oldPhone = req?.currentPhone || req?.phone || '';
+    const subject = type === 'SIM_TO_ESIM'
+      ? `FOREST Mobile — zatwierdzenie wniosku SIM -> eSIM (${oldPhone || 'numer'})`
+      : `FOREST Mobile — wymiana SIM na nowy numer (${manualPhone || 'oczekuje na nadanie'})`;
+    const body = type === 'SIM_TO_ESIM'
+      ? `Dzień dobry,\n\nTwój wniosek o zmianę karty SIM na eSIM dla numeru ${oldPhone || '-'} został zatwierdzony.\n\nPozdrawiamy,\nFOREST Mobile`
+      : `Dzień dobry,\n\nTwój wniosek o rezygnację z numeru ${oldPhone || '-'} i wymianę karty SIM na nowy numer (${manualPhone || '-'}) został zatwierdzony.\n\nPozdrawiamy,\nFOREST Mobile`;
+    return {
+      to,
+      subject,
+      body,
+      mailto: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    };
+  }
+  function applyApprovalToUserLine(req) {
+    const users = readLs('forest_users_v1', []);
+    const uIdx = users.findIndex(u => String(u.id) === String(req.userId) || (req.email && String(u.email || '').toLowerCase() === String(req.email).toLowerCase()));
+    if (uIdx < 0) return;
+    const u = users[uIdx];
+    const lines = Array.isArray(u.simLines) ? [...u.simLines] : [];
+    const oldDigits = normPhone(req.currentPhone || req.previousPhone || '');
+    const lIdx = lines.findIndex(l => normPhone(l.phone) === oldDigits);
+    if (lIdx >= 0) {
+      if (req.type === 'SIM_TO_ESIM') {
+        lines[lIdx] = { ...lines[lIdx], cardType: 'eSIM' };
+      } else if (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && isValidMobile(req.assignedPhone)) {
+        lines[lIdx] = {
+          ...lines[lIdx],
+          previousPhone: lines[lIdx].phone,
+          resignedFromPhone: lines[lIdx].phone,
+          phone: normPhone(req.assignedPhone),
+          cardType: req.cardType || 'SIM',
+          usage: { smsSent: 0, rcsDataMb: 0, minutesUsed: 0 }
+        };
+      }
+      users[uIdx] = {
+        ...u,
+        simLines: lines,
+        assignedNumbers: lines.map(l => l.phone),
+        phone: (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && normPhone(u.phone) === oldDigits && isValidMobile(req.assignedPhone)) ? normPhone(req.assignedPhone) : u.phone,
+        phoneDigits: (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && normPhone(u.phone) === oldDigits && isValidMobile(req.assignedPhone)) ? normPhone(req.assignedPhone) : u.phoneDigits
+      };
+      writeLs('forest_users_v1', users);
+      try {
+        fetch(`${FB_BASE}/forest_users/${encodeURIComponent(String(users[uIdx].id))}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              id: { stringValue: String(users[uIdx].id) },
+              email: { stringValue: String(users[uIdx].email || '') },
+              role: { stringValue: String(users[uIdx].role || 'CLIENT') },
+              phone: { stringValue: String(users[uIdx].phone || '') },
+              phoneDigits: { stringValue: String(users[uIdx].phoneDigits || '') },
+              simLinesJson: { stringValue: JSON.stringify(lines) },
+              updatedAt: { integerValue: String(Date.now()) }
+            }
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  }
+  function renderClientSimRequestsPanel() {
+    const user = getSessionUser();
+    if (!user || user.role === 'ADMIN') return;
+    const host = document.getElementById('forest-client-sim-actions-card') || document.getElementById('tab-services');
+    if (!host) return;
+    const lines = getUserLines(user);
+    const myReqs = getSimRequests().filter(r => String(r.userId) === String(user.id));
+
+    let box = document.getElementById('forest-client-sim-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'forest-client-sim-box';
+      box.className = 'forest-card rounded-3xl p-6 space-y-4';
+      host.appendChild(box);
+    }
+
+    const lineOpts = lines.map(l => `<option value="${esc(l.phone)}">${esc(l.phone)} (${esc(l.cardType || 'SIM')} · ${esc(l.tariffName || 'Taryfa')})</option>`).join('');
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px] text-emerald-300">sim_card</span>Wymiana karty SIM i zmiana SIM → eSIM</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">Złóż wniosek o rezygnację z obecnego numeru i wymianę na nowy (numer nadaje ręcznie administrator) lub zmień kartę SIM na eSIM.</p>
+        </div>
+        <span class="text-xs text-neutral-400">E-mail kontaktowy: <strong class="text-white">${esc(user.email || 'brak')}</strong></span>
+      </div>
+      <form id="client-sim-request-form" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <select id="client-sim-req-type" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <option value="NEW_NUMBER_SIM_REPLACEMENT">Wymiana SIM (rezygnacja z numeru → nowy numer)</option>
+          <option value="SIM_TO_ESIM">Zmień SIM Standard na eSIM</option>
+        </select>
+        <select id="client-sim-req-phone" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          ${lineOpts || '<option value="">Brak numeru</option>'}
+        </select>
+        <button type="submit" class="px-6 py-3 rounded-full bg-white text-black font-semibold hover:bg-neutral-200">Wyślij wniosek do administratora</button>
+      </form>
+      <div id="client-sim-req-feedback" class="hidden text-xs text-emerald-300"></div>
+      <div class="space-y-2">
+        <div class="text-xs font-semibold text-neutral-300">Twoje wnioski SIM / eSIM</div>
+        ${myReqs.length ? myReqs.map(r => `
+          <div class="p-3.5 rounded-2xl bg-black border border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <strong class="text-white">${esc(r.type === 'SIM_TO_ESIM' ? 'Zmiana SIM → eSIM' : 'Wymiana SIM (rezygnacja → nowy numer)')}</strong>
+              <div class="text-neutral-400">Obecny/poprzedni: <span class="font-mono text-white">${esc(r.currentPhone || r.previousPhone || '-')}</span>${r.assignedPhone ? ` · Nowy numer: <span class="font-mono text-emerald-300">${esc(r.assignedPhone)}</span>` : ' · Nowy numer: <span class="text-amber-200">nadaje administrator</span>'}</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full font-bold ${r.status === 'APPROVED' ? 'bg-emerald-400 text-black' : 'bg-white/10 text-amber-200'}">${esc(r.status || 'PENDING')}</span>
+          </div>
+        `).join('') : '<div class="text-xs text-neutral-500">Brak złożonych wniosków SIM / eSIM.</div>'}
+      </div>
+    `;
+
+    document.getElementById('client-sim-request-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const type = document.getElementById('client-sim-req-type')?.value || 'NEW_NUMBER_SIM_REPLACEMENT';
+      const currentPhone = document.getElementById('client-sim-req-phone')?.value || '';
+      if (!currentPhone) return;
+      const req = {
+        id: `simreq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        userId: user.id,
+        clientName: user.name || 'Klient',
+        login: user.login || '',
+        email: user.email || '',
+        contactEmail: user.email || '',
+        type,
+        currentPhone,
+        previousPhone: currentPhone,
+        assignedPhone: '',
+        cardType: type === 'SIM_TO_ESIM' ? 'eSIM' : 'SIM',
+        status: 'PENDING',
+        emailNotified: false,
+        createdAtMs: Date.now()
+      };
+      const all = getSimRequests();
+      all.unshift(req);
+      setSimRequests(all);
+      replicateSimRequest(req);
+      renderClientSimRequestsPanel();
+      renderAdminSimRequestsWrapper();
+      const fb = document.getElementById('client-sim-req-feedback');
+      if (fb) {
+        fb.textContent = 'Wniosek został wysłany do administratora. Po zatwierdzeniu otrzymasz powiadomienie e-mail.';
+        fb.classList.remove('hidden');
+      }
+    });
+  }
+
+  function renderAdminSimRequestsWrapper() {
+    if (typeof window.ForestAdminSimRequests?.renderAdminSimRequests !== 'function') return;
+    const list = getSimRequests();
+    window.ForestAdminSimRequests.renderAdminSimRequests(list, {
+      onApprove: (updated) => {
+        if (updated.type === 'NEW_NUMBER_SIM_REPLACEMENT' && !isValidMobile(updated.assignedPhone)) {
+          alert('Numer przy wymianie SIM musi zostać wpisany ręcznie przez administratora.');
+          return;
+        }
+        const all = getSimRequests().map(r => String(r.id) === String(updated.id) ? updated : r);
+        setSimRequests(all);
+        applyApprovalToUserLine(updated);
+        sendApprovalNetworkNotice(updated);
+        replicateSimRequest(updated);
+        renderAdminSimRequestsWrapper();
+        renderClientSimRequestsPanel();
+        if (typeof window.renderPortal === 'function') window.renderPortal();
+      },
+      onMarkNotified: (reqId, patch) => {
+        const all = getSimRequests().map(r => String(r.id) === String(reqId) ? { ...r, ...patch } : r);
+        setSimRequests(all);
+        const found = all.find(r => String(r.id) === String(reqId));
+        if (found) replicateSimRequest(found);
+        renderAdminSimRequestsWrapper();
+      }
+    });
+  }
+
+  function sendApprovalNetworkNotice(req) {
+    try {
+      const msgs = JSON.parse(localStorage.getItem('forest_messages_v1') || '[]');
+      const isEsim = req.type === 'SIM_TO_ESIM';
+      const text = isEsim
+        ? `[FOREST Mobile] Twój wniosek o zmianę karty SIM na eSIM dla numeru ${req.currentPhone || req.previousPhone || '-'} został zatwierdzony.`
+        : `[FOREST Mobile] Rezygnacja z numeru ${req.previousPhone || req.currentPhone || '-'} została zatwierdzona. Nadano nowy numer: ${req.assignedPhone || '-'}.`;
+      const record = {
+        id: `sim_notice_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        fromPhone: 'FOREST Mobile',
+        senderName: 'FOREST Mobile',
+        toPhone: req.assignedPhone || req.currentPhone || '',
+        text,
+        isRcs: false,
+        isNetworkBroadcast: true,
+        createdAtMs: Date.now()
+      };
+      msgs.push(record);
+      localStorage.setItem('forest_messages_v1', JSON.stringify(msgs));
+      if (window.ForestMobileExtensions?.replicateMessageDoc) {
+        window.ForestMobileExtensions.replicateMessageDoc(record);
+      }
+      if (typeof window.__forestReloadMessagesCache === 'function') {
+        window.__forestReloadMessagesCache(msgs);
+      }
+    } catch (_) {}
+  }
+
+  window.ForestSimRequestsExtension = {
+    getSimRequests,
+    setSimRequests,
+    renderClientSimRequestsPanel,
+    renderAdminSimRequestsWrapper,
+    hydrateSimRequests,
+    buildManualEmailDraft,
+    normPhone,
+    isValidMobile
+  };
+
+  const bootSim = () => {
+    hydrateSimRequests();
+    renderClientSimRequestsPanel();
+    renderAdminSimRequestsWrapper();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootSim);
+  else bootSim();
+  setInterval(() => {
+    renderClientSimRequestsPanel();
+    renderAdminSimRequestsWrapper();
+  }, 3000);
+})();
+
+// === FOREST_SIM_ESIM_CLIENT_FIX_V2 ===
+(function () {
+  const SIM_REQ_KEY = 'forest_sim_requests_v1';
+  const FB_BASE = 'https://firestore.googleapis.com/v1/projects/plan-lekcji-67743/databases/(default)/documents';
+
+  function readLs(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v ?? fallback; } catch (_) { return fallback; }
+  }
+  function writeLs(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+  function normPhone(val) {
+    return String(val || '').replace(/\D+/g, '').replace(/^48(?=\d{9}$)/, '');
+  }
+  function isValidMobile(val) {
+    return /^\d{9}$/.test(normPhone(val));
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+  function getSessionUser() {
+    try {
+      const rawLs = localStorage.getItem('forest_session_v1');
+      let sess = rawLs ? JSON.parse(rawLs) : null;
+      if (!sess) {
+        const c = document.cookie.split('; ').find(p => p.startsWith('forest_session_v1='));
+        if (c) sess = JSON.parse(decodeURIComponent(c.split('=')[1]));
+      }
+      const uid = sess?.userId || sess?.id;
+      if (!uid) return null;
+      const users = readLs('forest_users_v1', []);
+      return users.find(u => String(u.id) === String(uid)) || null;
+    } catch (_) { return null; }
+  }
+  function getUserLines(user) {
+    if (!user) return [];
+    if (Array.isArray(user.simLines) && user.simLines.length) return user.simLines;
+    if (Array.isArray(user.assignedNumbers) && user.assignedNumbers.length) {
+      return user.assignedNumbers.map(p => ({ phone: p, tariffName: user.packageName || '', cardType: user.cardType || 'SIM' }));
+    }
+    return user.phone ? [{ phone: user.phone, tariffName: user.packageName || '', cardType: user.cardType || 'SIM' }] : [];
+  }
+  function getSimRequests() {
+    const arr = readLs(SIM_REQ_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setSimRequests(arr) {
+    writeLs(SIM_REQ_KEY, arr);
+  }
+  function toFsVal(val) {
+    if (val === null || val === undefined) return { nullValue: null };
+    if (typeof val === 'boolean') return { booleanValue: val };
+    if (typeof val === 'number') return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+    if (typeof val === 'string') return { stringValue: val };
+    if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsVal) } };
+    if (typeof val === 'object') {
+      const fields = {};
+      for (const [k, v] of Object.entries(val)) if (v !== undefined) fields[k] = toFsVal(v);
+      return { mapValue: { fields } };
+    }
+    return { stringValue: String(val) };
+  }
+  async function replicateSimRequest(req) {
+    if (!req || !req.id) return;
+    try {
+      const fields = {};
+      for (const [k, v] of Object.entries(req)) if (v !== undefined) fields[k] = toFsVal(v);
+      await fetch(`${FB_BASE}/forest_sim_requests/${encodeURIComponent(String(req.id))}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields })
+      });
+    } catch (_) {}
+  }
+  function sendApprovalNotice(req) {
+    try {
+      const msgs = readLs('forest_messages_v1', []);
+      const isEsim = req.type === 'SIM_TO_ESIM';
+      const text = isEsim
+        ? `[FOREST Mobile] Twój wniosek o zmianę karty SIM na eSIM dla numeru ${req.currentPhone || req.previousPhone || '-'} został zatwierdzony.`
+        : `[FOREST Mobile] Rezygnacja z numeru ${req.previousPhone || req.currentPhone || '-'} została zatwierdzona. Nadano nowy numer: ${req.assignedPhone || '-'}.`;
+      const record = {
+        id: `sim_notice_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        fromPhone: 'FOREST Mobile',
+        senderName: 'FOREST Mobile',
+        toPhone: req.assignedPhone || req.currentPhone || '',
+        text,
+        isRcs: false,
+        isNetworkBroadcast: true,
+        createdAtMs: Date.now()
+      };
+      msgs.push(record);
+      writeLs('forest_messages_v1', msgs);
+      if (window.ForestMobileExtensions?.replicateMessageDoc) {
+        window.ForestMobileExtensions.replicateMessageDoc(record);
+      }
+      if (typeof window.__forestReloadMessagesCache === 'function') {
+        window.__forestReloadMessagesCache(msgs);
+      }
+    } catch (_) {}
+  }
+  function applyApprovalToUser(req) {
+    const users = readLs('forest_users_v1', []);
+    const uIdx = users.findIndex(u => String(u.id) === String(req.userId) || (req.email && String(u.email || '').toLowerCase() === String(req.email).toLowerCase()));
+    if (uIdx < 0) return;
+    const u = users[uIdx];
+    const lines = Array.isArray(u.simLines) ? [...u.simLines] : [];
+    const oldDigits = normPhone(req.currentPhone || req.previousPhone || '');
+    const lIdx = lines.findIndex(l => normPhone(l.phone) === oldDigits);
+    if (lIdx >= 0) {
+      if (req.type === 'SIM_TO_ESIM') {
+        lines[lIdx] = { ...lines[lIdx], cardType: 'eSIM' };
+      } else if (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && isValidMobile(req.assignedPhone)) {
+        lines[lIdx] = {
+          ...lines[lIdx],
+          previousPhone: lines[lIdx].phone,
+          resignedFromPhone: lines[lIdx].phone,
+          phone: normPhone(req.assignedPhone),
+          cardType: req.cardType || 'SIM',
+          usage: { smsSent: 0, rcsDataMb: 0, minutesUsed: 0 }
+        };
+      }
+      const updatedUser = {
+        ...u,
+        simLines: lines,
+        assignedNumbers: lines.map(l => l.phone),
+        phone: (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && normPhone(u.phone) === oldDigits && isValidMobile(req.assignedPhone)) ? normPhone(req.assignedPhone) : u.phone,
+        phoneDigits: (req.type === 'NEW_NUMBER_SIM_REPLACEMENT' && normPhone(u.phone) === oldDigits && isValidMobile(req.assignedPhone)) ? normPhone(req.assignedPhone) : u.phoneDigits
+      };
+      users[uIdx] = updatedUser;
+      writeLs('forest_users_v1', users);
+      try {
+        fetch(`${FB_BASE}/forest_users/${encodeURIComponent(String(updatedUser.id))}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              id: { stringValue: String(updatedUser.id) },
+              email: { stringValue: String(updatedUser.email || '') },
+              role: { stringValue: String(updatedUser.role || 'CLIENT') },
+              phone: { stringValue: String(updatedUser.phone || '') },
+              phoneDigits: { stringValue: String(updatedUser.phoneDigits || '') },
+              simLinesJson: { stringValue: JSON.stringify(lines) },
+              updatedAt: { integerValue: String(Date.now()) }
+            }
+          })
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  function ensureClientSimPanelMounted() {
+    const user = getSessionUser();
+    if (!user || user.role === 'ADMIN') return;
+    const servicesPane = document.getElementById('tab-services');
+    const actionsCard = document.getElementById('forest-client-sim-actions-card');
+    const host = servicesPane || actionsCard;
+    if (!host) return;
+
+    let box = document.getElementById('forest-client-sim-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'forest-client-sim-box';
+      box.className = 'forest-card rounded-3xl p-6 space-y-4 mt-4';
+      host.appendChild(box);
+    } else if (servicesPane && !servicesPane.contains(box)) {
+      servicesPane.appendChild(box);
+    }
+
+    const lines = getUserLines(user);
+    const myReqs = getSimRequests().filter(r => String(r.userId) === String(user.id));
+    const prevPhone = document.getElementById('client-sim-req-phone')?.value || '';
+    const prevType = document.getElementById('client-sim-req-type')?.value || 'NEW_NUMBER_SIM_REPLACEMENT';
+
+    const lineOpts = lines.map(l => `<option value="${esc(l.phone)}">${esc(l.phone)} (${esc(l.cardType || 'SIM')} · ${esc(l.tariffName || 'Taryfa')})</option>`).join('');
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2"><span class="material-symbols-rounded text-[20px] text-emerald-300">sim_card</span>Wymiana karty SIM i zmiana SIM → eSIM</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">Złóż wniosek o rezygnację z obecnego numeru i wymianę na nowy (numer nadaje ręcznie administrator) lub zmień kartę SIM na eSIM.</p>
+        </div>
+        <span class="text-xs text-neutral-400">E-mail kontaktowy: <strong class="text-white">${esc(user.email || 'brak')}</strong></span>
+      </div>
+      <form id="client-sim-request-form" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <select id="client-sim-req-type" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          <option value="NEW_NUMBER_SIM_REPLACEMENT" ${prevType === 'NEW_NUMBER_SIM_REPLACEMENT' ? 'selected' : ''}>Wymiana SIM (rezygnacja z numeru → nowy numer)</option>
+          <option value="SIM_TO_ESIM" ${prevType === 'SIM_TO_ESIM' ? 'selected' : ''}>Zmień SIM Standard na eSIM</option>
+        </select>
+        <select id="client-sim-req-phone" class="px-3.5 py-3 rounded-xl bg-black border border-white/15 text-white">
+          ${lineOpts || '<option value="">Brak numeru</option>'}
+        </select>
+        <button type="submit" class="px-6 py-3 rounded-full bg-white text-black font-semibold hover:bg-neutral-200">Wyślij wniosek do administratora</button>
+      </form>
+      <div id="client-sim-req-feedback" class="hidden text-xs text-emerald-300"></div>
+      <div class="space-y-2">
+        <div class="text-xs font-semibold text-neutral-300">Twoje wnioski SIM / eSIM</div>
+        ${myReqs.length ? myReqs.map(r => `
+          <div class="p-3.5 rounded-2xl bg-black border border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <strong class="text-white">${esc(r.type === 'SIM_TO_ESIM' ? 'Zmiana SIM → eSIM' : 'Wymiana SIM (rezygnacja → nowy numer)')}</strong>
+              <div class="text-neutral-400">Obecny/poprzedni: <span class="font-mono text-white">${esc(r.currentPhone || r.previousPhone || '-')}</span>${r.assignedPhone ? ` · Nowy numer: <span class="font-mono text-emerald-300">${esc(r.assignedPhone)}</span>` : ' · Nowy numer: <span class="text-amber-200">nadaje administrator</span>'}</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full font-bold ${r.status === 'APPROVED' ? 'bg-emerald-400 text-black' : 'bg-white/10 text-amber-200'}">${esc(r.status || 'PENDING')}</span>
+          </div>
+        `).join('') : '<div class="text-xs text-neutral-500">Brak złożonych wniosków SIM / eSIM.</div>'}
+      </div>
+    `;
+
+    const selPhone = document.getElementById('client-sim-req-phone');
+    if (selPhone && prevPhone && Array.from(selPhone.options).some(o => o.value === prevPhone)) {
+      selPhone.value = prevPhone;
+    }
+
+    const form = document.getElementById('client-sim-request-form');
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = '1';
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const curUser = getSessionUser();
+        if (!curUser || curUser.role === 'ADMIN') return;
+        const type = document.getElementById('client-sim-req-type')?.value || 'NEW_NUMBER_SIM_REPLACEMENT';
+        const currentPhone = document.getElementById('client-sim-req-phone')?.value || '';
+        if (!currentPhone) return;
+        const req = {
+          id: `simreq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          userId: curUser.id,
+          clientName: curUser.name || 'Klient',
+          login: curUser.login || '',
+          email: curUser.email || '',
+          contactEmail: curUser.email || '',
+          type,
+          currentPhone,
+          previousPhone: currentPhone,
+          assignedPhone: '',
+          cardType: type === 'SIM_TO_ESIM' ? 'eSIM' : 'SIM',
+          status: 'PENDING',
+          emailNotified: false,
+          createdAtMs: Date.now()
+        };
+        const all = getSimRequests();
+        all.unshift(req);
+        setSimRequests(all);
+        replicateSimRequest(req);
+        ensureClientSimPanelMounted();
+        if (window.ForestSimRequestsExtension?.renderAdminSimRequestsWrapper) {
+          window.ForestSimRequestsExtension.renderAdminSimRequestsWrapper();
+        }
+        const fb = document.getElementById('client-sim-req-feedback');
+        if (fb) {
+          fb.textContent = 'Wniosek został wysłany do administratora. Numer przy wymianie SIM nadaje ręcznie administrator.';
+          fb.classList.remove('hidden');
+        }
+      });
+    }
+  }
+
+  // Expose helper & wrap hooks
+  if (window.ForestSimRequestsExtension) {
+    window.ForestSimRequestsExtension.renderClientSimRequestsPanel = ensureClientSimPanelMounted;
+    window.ForestSimRequestsExtension.applyApprovalToUserLine = applyApprovalToUser;
+    window.ForestSimRequestsExtension.sendApprovalNetworkNotice = sendApprovalNotice;
+  }
+
+  const runMount = () => {
+    ensureClientSimPanelMounted();
+    if (window.ForestSimRequestsExtension?.renderAdminSimRequestsWrapper) {
+      window.ForestSimRequestsExtension.renderAdminSimRequestsWrapper();
+    }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', runMount);
+  else runMount();
+  setInterval(runMount, 1500);
 })();

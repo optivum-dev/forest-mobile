@@ -385,5 +385,83 @@
 })();
 </script>
 
+
+<script>
+(function () {
+  function validatePesel(pesel) {
+    const d = String(pesel || '').replace(/\D+/g, '');
+    if (!/^\d{11}$/.test(d)) return false;
+    const w = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3];
+    const sum = w.reduce((acc, weight, i) => acc + weight * Number(d[i]), 0);
+    return ((10 - (sum % 10)) % 10) === Number(d[10]);
+  }
+  function validateNip(nip) {
+    const d = String(nip || '').replace(/\D+/g, '');
+    if (!/^\d{10}$/.test(d)) return false;
+    const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+    const sum = w.reduce((acc, weight, i) => acc + weight * Number(d[i]), 0);
+    const c = sum % 11;
+    return c < 10 && c === Number(d[9]);
+  }
+  function validateDocNumber(docType, docNum) {
+    const clean = String(docNum || '').trim().toUpperCase();
+    if (!clean) return false;
+    const t = String(docType || '').toUpperCase();
+    if (t.includes('DOW') || t.includes('ID')) return /^[A-Z]{3}\d{6}$/.test(clean);
+    if (t.includes('PASZ') || t.includes('PASS')) return /^[A-Z]{2}\d{7}$/.test(clean);
+    return clean.length >= 4;
+  }
+  window.ForestMnpValidation = { validatePesel, validateNip, validateDocNumber };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.querySelector('form');
+    if (!form) return;
+    form.addEventListener('submit', (e) => {
+      const peselEl = form.querySelector('[name*="pesel" i], #pesel, #mnp-pesel');
+      const nipEl = form.querySelector('[name*="nip" i], #nip, #mnp-nip');
+      const docTypeEl = form.querySelector('[name*="docType" i], [name*="documentType" i], #doc-type, #document-type, select[id*="doc" i]');
+      const docNumEl = form.querySelector('[name*="docNumber" i], [name*="documentNumber" i], #doc-number, #document-number, input[id*="doc" i]');
+
+      if (peselEl && peselEl.value.trim() && !validatePesel(peselEl.value)) {
+        e.preventDefault();
+        peselEl.focus();
+        alert('Nieprawidłowy numer PESEL (błąd sumy kontrolnej lub formatu).');
+        return;
+      }
+      if (nipEl && nipEl.value.trim() && !validateNip(nipEl.value)) {
+        e.preventDefault();
+        nipEl.focus();
+        alert('Nieprawidłowy numer NIP (błąd sumy kontrolnej lub formatu).');
+        return;
+      }
+      if (docNumEl && docNumEl.value.trim() && !validateDocNumber(docTypeEl ? docTypeEl.value : '', docNumEl.value)) {
+        e.preventDefault();
+        docNumEl.focus();
+        alert('Nieprawidłowy numer dokumentu tożsamości.');
+        return;
+      }
+    }, true);
+  });
+})();
+</script>
+
+
+    <script>
+    (function(){
+      const FB = 'https://firestore.googleapis.com/v1/projects/plan-lekcji-67743/databases/(default)/documents/forest_mnp_requests';
+      document.addEventListener('submit', function(e){
+        const form = e.target;
+        if (!form || !/mnp/i.test(form.id || '')) return;
+        const data = {};
+        new FormData(form).forEach((v, k) => { data[k] = String(v); });
+        data.status = 'W toku';
+        data.createdAtMs = Date.now();
+        const fields = {};
+        for (const [k, v] of Object.entries(data)) fields[k] = { stringValue: v };
+        fetch(FB, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) }).catch(()=>{});
+      }, true);
+    })();
+    </script>
+    
 </body>
 </html>
